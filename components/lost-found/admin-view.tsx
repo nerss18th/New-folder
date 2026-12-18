@@ -1,6 +1,8 @@
 'use client'
 
+import { useState } from 'react'
 import { ClipboardCheck, Handshake, Inbox, Link2, ShieldCheck, User, XCircle } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import {
   formatRef,
   formatThaiDate,
@@ -8,23 +10,28 @@ import {
   isPendingApproval,
   LOOK_STEPS,
   lookTypeName,
+  REJECT_REASONS,
   USER_TYPES,
   type TbLookDetail,
 } from '@/lib/lost-found'
+import { Modal } from './modal'
 import { StatusBadge } from './status-badge'
 import { ItemThumb } from './item-thumb'
 
 export function AdminView({
   items,
   onApprove,
+  onReject,
   onStartHandover,
   onCancel,
 }: {
   items: TbLookDetail[]
   onApprove: (id: number) => void
+  onReject: (id: number, reason: string) => void
   onStartHandover: (item: TbLookDetail) => void
   onCancel: (id: number) => void
 }) {
+  const [rejecting, setRejecting] = useState<TbLookDetail | null>(null)
   const byNewest = (a: TbLookDetail, b: TbLookDetail) => b.LD_CreateDate.localeCompare(a.LD_CreateDate)
   const pendingPosts = items.filter(isPendingApproval).sort(byNewest)
   const readyToReturn = items.filter((i) => i.LS_ID === 4).sort(byNewest)
@@ -66,14 +73,24 @@ export function AdminView({
                 key={item.LD_ID}
                 item={item}
                 action={
-                  <button
-                    type="button"
-                    onClick={() => onApprove(item.LD_ID)}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-status-verified px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-600 sm:w-auto"
-                  >
-                    <ShieldCheck className="size-4" aria-hidden="true" />
-                    อนุญาตให้โพสต์ขึ้นบอร์ด
-                  </button>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <button
+                      type="button"
+                      onClick={() => onApprove(item.LD_ID)}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-status-verified px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-600 sm:w-auto"
+                    >
+                      <ShieldCheck className="size-4" aria-hidden="true" />
+                      อนุญาตให้โพสต์ขึ้นบอร์ด
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRejecting(item)}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-status-lost/40 px-4 py-2.5 text-sm font-semibold text-red-700 transition-colors hover:bg-status-lost/10 sm:w-auto"
+                    >
+                      <XCircle className="size-4" aria-hidden="true" />
+                      ไม่อนุมัติ
+                    </button>
+                  </div>
                 }
               />
             ))}
@@ -157,7 +174,96 @@ export function AdminView({
           </ul>
         )}
       </section>
+
+      <RejectModal
+        item={rejecting}
+        onClose={() => setRejecting(null)}
+        onConfirm={(reason) => {
+          if (rejecting) onReject(rejecting.LD_ID, reason)
+          setRejecting(null)
+        }}
+      />
     </div>
+  )
+}
+
+function RejectModal({
+  item,
+  onClose,
+  onConfirm,
+}: {
+  item: TbLookDetail | null
+  onClose: () => void
+  onConfirm: (reason: string) => void
+}) {
+  const [preset, setPreset] = useState(REJECT_REASONS[0])
+  const [other, setOther] = useState('')
+  const isOther = preset === REJECT_REASONS[REJECT_REASONS.length - 1]
+  const reason = isOther ? other.trim() : preset
+
+  return (
+    <Modal open={item !== null} onClose={onClose} title={item ? `ไม่อนุมัติโพสต์ #${formatRef(item.LD_ID)}` : 'ไม่อนุมัติโพสต์'}>
+      {item && (
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-muted-foreground">
+            รายการนี้จะถูกปิด (ขั้นตอนที่ 5 · ยกเลิก) และไม่ขึ้นกระดานข่าวสาธารณะ โดยข้อมูลจะยังคงอยู่ในฐานข้อมูล
+            (ไม่ลบออก)
+          </p>
+          <div className="rounded-xl border bg-muted/40 p-3">
+            <p className="font-semibold text-pretty">{item.LD_Name}</p>
+            <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{item.LD_Note}</p>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="reject-reason" className="text-sm font-medium">
+              เหตุผลที่ไม่อนุมัติ
+            </label>
+            <select
+              id="reject-reason"
+              value={preset}
+              onChange={(e) => setPreset(e.target.value)}
+              className="rounded-lg border border-input bg-white px-3 py-2.5 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+            >
+              {REJECT_REASONS.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+            {isOther && (
+              <input
+                type="text"
+                value={other}
+                onChange={(e) => setOther(e.target.value)}
+                maxLength={120}
+                placeholder="ระบุเหตุผลสั้น ๆ"
+                className="mt-1 rounded-lg border border-input bg-white px-3 py-2.5 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+              />
+            )}
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex items-center justify-center rounded-lg border px-4 py-2.5 text-sm font-semibold text-foreground/80 transition-colors hover:bg-muted"
+            >
+              ยกเลิก
+            </button>
+            <button
+              type="button"
+              disabled={reason.length === 0}
+              onClick={() => onConfirm(reason)}
+              className={cn(
+                'inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white transition-colors',
+                reason.length === 0 ? 'cursor-not-allowed bg-status-lost/40' : 'bg-status-lost hover:bg-red-700',
+              )}
+            >
+              <XCircle className="size-4" aria-hidden="true" />
+              ยืนยันไม่อนุมัติ
+            </button>
+          </div>
+        </div>
+      )}
+    </Modal>
   )
 }
 

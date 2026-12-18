@@ -12,11 +12,25 @@ import { ReportFormModal } from './report-form-modal'
 import { Toast, type ToastMessage } from './toast'
 
 export function LostFoundApp() {
-  const { items, loading, error, addItem, approveItem, matchItems, confirmReturn, recordHandover, cancelItem, resetItems, reload } =
-    useItemsStore()
+  const {
+    items,
+    loading,
+    error,
+    addItem,
+    editItem,
+    cancelOwnItem,
+    approveItem,
+    matchItems,
+    confirmReturn,
+    recordHandover,
+    cancelItem,
+    resetItems,
+    reload,
+  } = useItemsStore()
   const [role, setRole] = useState<Role>('public')
   const [handoverItem, setHandoverItem] = useState<TbLookDetail | null>(null)
   const [reportOpen, setReportOpen] = useState(false)
+  const [editingItem, setEditingItem] = useState<TbLookDetail | null>(null)
   const [toast, setToast] = useState<ToastMessage | null>(null)
 
   const notify = useCallback((text: string, tone: ToastMessage['tone'] = 'success') => {
@@ -28,6 +42,14 @@ export function LostFoundApp() {
   const pendingApprovalCount = items.filter(isPendingApproval).length
 
   async function handleSubmit(input: NewItemInput) {
+    if (editingItem) {
+      const id = editingItem.LD_ID
+      await editItem(id, input)
+      setEditingItem(null)
+      setReportOpen(false)
+      notify(`แก้ไขรายการ #${formatRef(id)} เรียบร้อย · รอเจ้าหน้าที่ประชาสัมพันธ์ตรวจสอบ`, 'info')
+      return
+    }
     const item = await addItem(input)
     setReportOpen(false)
     if (item.LT_ID === 2) {
@@ -49,6 +71,21 @@ export function LostFoundApp() {
         ? `อนุญาตให้โพสต์ #${formatRef(id)} ขึ้นบอร์ดแล้ว · จับคู่อัตโนมัติ ${matches} คู่`
         : `อนุญาตให้โพสต์ #${formatRef(id)} ขึ้นบอร์ดเรียบร้อยแล้ว`,
     )
+  }
+
+  async function handleReject(id: number, reason: string) {
+    await cancelItem(id)
+    notify(`ไม่อนุมัติโพสต์ #${formatRef(id)} · เหตุผล: ${reason}`, 'info')
+  }
+
+  function handleEdit(item: TbLookDetail) {
+    setEditingItem(item)
+    setReportOpen(true)
+  }
+
+  async function handleCancelOwn(id: number) {
+    await cancelOwnItem(id)
+    notify(`ยกเลิกรายการ #${formatRef(id)} แล้ว`, 'info')
   }
 
   async function handleMatch(id: number, otherId: number) {
@@ -120,11 +157,14 @@ export function LostFoundApp() {
             onReport={() => setReportOpen(true)}
             onMatch={handleMatch}
             onConfirm={handleConfirm}
+            onEdit={handleEdit}
+            onCancelOwn={handleCancelOwn}
           />
         ) : (
           <AdminView
             items={items}
             onApprove={handleApprove}
+            onReject={handleReject}
             onStartHandover={setHandoverItem}
             onCancel={handleCancel}
           />
@@ -141,7 +181,15 @@ export function LostFoundApp() {
         </div>
       </footer>
 
-      <ReportFormModal open={reportOpen} onClose={() => setReportOpen(false)} onSubmit={handleSubmit} />
+      <ReportFormModal
+        open={reportOpen}
+        initial={editingItem}
+        onClose={() => {
+          setReportOpen(false)
+          setEditingItem(null)
+        }}
+        onSubmit={handleSubmit}
+      />
       <HandoverModal
         item={handoverItem}
         items={items}

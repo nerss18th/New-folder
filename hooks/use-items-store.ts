@@ -102,6 +102,24 @@ export function useItemsStore() {
     return next.find((i) => i.LD_ID === item.LD_ID) ?? item
   }, [apply])
 
+  // เจ้าของแก้ไขข้อความรายการของตัวเอง (ใช้ได้เฉพาะตอนที่ยังรออนุมัติขึ้นบอร์ด)
+  const editItem = useCallback(
+    async (id: number, input: NewItemInput) => {
+      await apply((list) =>
+        list.map((i) => (i.LD_ID === id ? { ...i, LD_Name: input.LD_Name, LD_Note: input.LD_Note } : i)),
+      )
+    },
+    [apply],
+  )
+
+  // เจ้าของยกเลิกรายการของตัวเอง: ปิดรายการ (LS_ID = 5) โดยไม่ลบข้อมูลออกจากฐานข้อมูล
+  const cancelOwnItem = useCallback(
+    async (id: number) => {
+      await apply((list) => list.map((i) => (i.LD_ID === id ? { ...i, LS_ID: 5 as LookStepId } : i)))
+    },
+    [apply],
+  )
+
   // เจ้าหน้าที่ประชาสัมพันธ์อนุมัติให้โพสต์ขึ้นบอร์ด แล้วจับคู่อัตโนมัติอีกครั้ง
   const approveItem = useCallback(async (id: number) => {
     const checkedAt = nowLocalIso()
@@ -188,6 +206,8 @@ export function useItemsStore() {
     loading,
     error,
     addItem,
+    editItem,
+    cancelOwnItem,
     approveItem,
     runAutoMatch,
     matchItems,

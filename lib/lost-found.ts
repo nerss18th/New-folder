@@ -328,6 +328,25 @@ export function isVisibleToPublic(item: TbLookDetail) {
   return !isPendingApproval(item)
 }
 
+/** รายการที่แจ้งโดยผู้ใช้ปัจจุบัน (ใช้แสดงส่วน "รายการของฉัน" และปุ่มแก้ไข/ยกเลิก) */
+export function isOwnItem(item: TbLookDetail) {
+  return item.LD_CreateBy === CURRENT_USER.ID
+}
+
+/** เจ้าของแก้ไข/ยกเลิกรายการเองได้เฉพาะตอนที่ยัง "รออนุมัติขึ้นบอร์ด" เท่านั้น */
+export function canOwnerManage(item: TbLookDetail) {
+  return isOwnItem(item) && isPendingApproval(item)
+}
+
+/** เหตุผลสำเร็จรูปในกล่องยืนยัน "ไม่อนุมัติ" ของเจ้าหน้าที่ประชาสัมพันธ์ */
+export const REJECT_REASONS: string[] = [
+  'ข้อมูลไม่ครบถ้วน',
+  'รูปภาพ / รายละเอียดไม่ชัดเจน',
+  'กดส่งซ้ำ (มีรายการนี้อยู่แล้ว)',
+  'ไม่ใช่รายการของหาย / เก็บของได้',
+  'อื่น ๆ',
+]
+
 function normalizeName(name: string) {
   return name.toLowerCase().replace(/[^a-z0-9ก-๙]+/g, ' ').trim()
 }
