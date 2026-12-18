@@ -1,0 +1,200 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { supabase } from '@/lib/supabase'
+import {
+  autoMatchItems,
+  CURRENT_STAFF,
+  CURRENT_USER,
+  MOCK_ITEMS,
+  nowLocalIso,
+  type HandoverInput,
+  type LookStepId,
+  type LookTypeId,
+  type TbLookDetail,
+} from '@/lib/lost-found'
+
+const TABLE = 'TbLookDetail'
+
+export type NewItemInput = { LT_ID: LookTypeId; LD_Name: string; LD_Note: string }
+
+/** คืนเฉพาะแถวที่ข้อมูลเปลี่ยนไปจริง (เทียบกับชุดเดิม) เพื่อเขียนกลับฐานข้อมูลแบบไม่ซ้ำซ้อน */
+function changedRows(base: TbLookDetail[], next: TbLookDetail[]): TbLookDetail[] {
+  const map = new Map(base.map((i) => [i.LD_ID, i]))
+  return next.filter((n) => {
+    const o = map.get(n.LD_ID)
+    return !o || JSON.stringify(o) !== JSON.stringify(n)
+  })
+}
+
+async function upsertRows(rows: TbLookDetail[]) {
+  if (rows.length === 0) return
+  const { error } = await supabase.from(TABLE).upsert(rows, { onConflict: 'LD_ID' })
+  if (error) throw new Error(error.message)
+}
+
+export function useItemsStore() {
+  const [items, setItems] = useState<TbLookDetail[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const itemsRef = useRef<TbLookDetail[]>([])
+  itemsRef.current = items
+
+  // โหลดข้อมูลจาก Supabase แล้วจับคู่อัตโนมัติทันที
+  const load = useCallback(async () => {
+    setLoading(true)
+    const { data, error: loadError } = await supabase
+      .from(TABLE)
+      .select('*')
+      .order('LD_ID', { ascending: true })
+
+    if (loadError) {
+      setError(loadError.message)
+      setLoading(false)
+      return
+    }
+
+    const list = (data ?? []) as TbLookDetail[]
+    const { items: matched } = autoMatchItems(list)
+    try {
+      await upsertRows(changedRows(list, matched))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'บันทึกผลการจับคู่อัตโนมัติไม่สำเร็จ')
+    }
+    setItems(matched)
+    if (!loadError) setError(null)
+    setLoading(false)
+  }, [])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  // แก้ไขข้อมูลในเครื่อง + จับคู่อัตโนมัติ แล้วเขียนเฉพาะแถวที่เปลี่ยนกลับขึ้น Supabase
+  const apply = useCallback(async (mutate: (list: TbLookDetail[]) => TbLookDetail[]) => {
+    const base = itemsRef.current
+    const { items: matched } = autoMatchItems(mutate(base))
+    await upsertRows(changedRows(base, matched))
+    setItems(matched)
+    return matched
+  }, [])
+
+  const addItem = useCallback(async (input: NewItemInput) => {
+    const base = itemsRef.current
+    const item: TbLookDetail = {
+      LD_ID: base.reduce((max, i) => Math.max(max, i.LD_ID), 0) + 1,
+      LT_ID: input.LT_ID,
+      LS_ID: input.LT_ID === 2 ? 1 : 2,
+      LD_Name: input.LD_Name,
+      LD_Note: input.LD_Note,
+      LD_CreateType: CURRENT_USER.type,
+      LD_CreateBy: CURRENT_USER.ID,
+      LD_CreateDate: nowLocalIso(),
+      LD_CheckBy: null,
+      LD_CheckDate: null,
+      LD_TakeType: null,
+      LD_TakeBy: null,
+      LD_TakeDate: null,
+      LD_Photo: null,
+      LD_GroupID: null,
+    }
+    const next = await apply((list) => [item, ...list])
+    return next.find((i) => i.LD_ID === item.LD_ID) ?? item
+  }, [apply])
+
+  // เจ้าหน้าที่ประชาสัมพันธ์อนุมัติให้โพสต์ขึ้นบอร์ด แล้วจับคู่อัตโนมัติอีกครั้ง
+  const approveItem = useCallback(async (id: number) => {
+    const checkedAt = nowLocalIso()
+    const base = itemsRef.current
+    const approved = base.map((i) =>
+      i.LD_ID === id ? { ...i, LD_CheckBy: CURRENT_STAFF.ID, LD_CheckDate: checkedAt } : i,
+    )
+    const { items: matched, matches } = autoMatchItems(approved)
+    await upsertRows(changedRows(base, matched))
+    setItems(matched)
+    return matches
+  }, [])
+
+  // ตรวจสอบและจัดกลุ่มรายการที่เข้าคู่อัตโนมัติจากข้อมูลปัจจุบัน
+  const runAutoMatch = useCallback(async () => {
+    const base = itemsRef.current
+    const { items: matched, matches } = autoMatchItems(base)
+    if (matches > 0) {
+      await upsertRows(changedRows(base, matched))
+      setItems(matched)
+    }
+    return matches
+  }, [])
+
+  // จับคู่จริงจากส่วน "รายการที่อาจเกี่ยวข้อง" โดยเจ้าหน้าที่หรือเจ้าของ
+  const matchItems = useCallback(async (id: number, otherId: number) => {
+    const base = itemsRef.current
+    const groupId = base.reduce((max, i) => Math.max(max, i.LD_GroupID ?? 0), 0) + 1
+    await apply((list) =>
+      list.map((i) =>
+        i.LD_ID === id || i.LD_ID === otherId ? { ...i, LD_GroupID: groupId, LS_ID: 3 as LookStepId } : i,
+      ),
+    )
+    return groupId
+  }, [apply])
+
+  const updateGroup = useCallback(
+    async (id: number, patch: (item: TbLookDetail) => Partial<TbLookDetail>) => {
+      const base = itemsRef.current
+      const target = base.find((i) => i.LD_ID === id)
+      if (!target) return
+      await apply((list) =>
+        list.map((i) => {
+          const inGroup = target.LD_GroupID === null ? i.LD_ID === id : i.LD_GroupID === target.LD_GroupID
+          return inGroup ? { ...i, ...patch(i) } : i
+        }),
+      )
+    },
+    [apply],
+  )
+
+  const confirmReturn = useCallback((id: number) => updateGroup(id, () => ({ LS_ID: 4 as LookStepId })), [updateGroup])
+
+  const recordHandover = useCallback(
+    (id: number, handover: HandoverInput) => {
+      const checkedAt = nowLocalIso()
+      return updateGroup(id, () => ({
+        ...handover,
+        LS_ID: 5 as LookStepId,
+        LD_CheckBy: CURRENT_STAFF.ID,
+        LD_CheckDate: checkedAt,
+      }))
+    },
+    [updateGroup],
+  )
+
+  const cancelItem = useCallback(
+    (id: number) =>
+      updateGroup(id, () => ({ LS_ID: 5 as LookStepId, LD_CheckBy: CURRENT_STAFF.ID, LD_CheckDate: nowLocalIso() })),
+    [updateGroup],
+  )
+
+  // รีเซ็ตข้อมูลตัวอย่าง: ล้างข้อมูลเดิมทั้งหมดใน Supabase แล้วสร้างชุดข้อมูลตัวอย่างใหม่
+  const resetItems = useCallback(async () => {
+    const { error: deleteError } = await supabase.from(TABLE).delete().gte('LD_ID', 0)
+    if (deleteError) throw new Error(deleteError.message)
+    const { items: matched } = autoMatchItems(MOCK_ITEMS.map((i) => ({ ...i })))
+    await upsertRows(matched)
+    setItems(matched)
+  }, [])
+
+  return {
+    items,
+    loading,
+    error,
+    addItem,
+    approveItem,
+    runAutoMatch,
+    matchItems,
+    confirmReturn,
+    recordHandover,
+    cancelItem,
+    resetItems,
+    reload: load,
+  }
+}
