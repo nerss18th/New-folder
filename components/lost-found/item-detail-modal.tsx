@@ -1,6 +1,6 @@
 'use client'
 
-import { Building2, CalendarDays, CheckCircle2, Clock, Link2, ShieldCheck, Sparkles, Tag, User, UserCheck } from 'lucide-react'
+import { Building2, CalendarDays, CheckCircle2, Clock, Info, Link2, ShieldCheck, Sparkles, Tag, User, UserCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   formatRef,
@@ -9,6 +9,7 @@ import {
   groupItems,
   INFO_DESK,
   isCancelled,
+  isPendingApproval,
   LOOK_STEPS,
   lookTypeName,
   relatedCandidates,
@@ -26,13 +27,21 @@ export function ItemDetailModal({
   onClose,
   onMatch,
   onConfirm,
+  viewerRole = 'public',
+  onApprove,
+  onReject,
 }: {
   item: TbLookDetail | null
   items: TbLookDetail[]
   onClose: () => void
   onMatch: (id: number, otherId: number) => void
   onConfirm: (id: number) => void
+  /** มุมมองผู้ใช้ปัจจุบัน — ปุ่ม "จับคู่จริง" และปุ่มตัดสินใจใช้ได้เฉพาะเจ้าหน้าที่ประชาสัมพันธ์ */
+  viewerRole?: 'public' | 'admin'
+  onApprove?: (id: number) => void
+  onReject?: (item: TbLookDetail) => void
 }) {
+  const isAdmin = viewerRole === 'admin'
   return (
     <Modal open={item !== null} onClose={onClose} title={item?.LD_Name ?? 'รายละเอียดสิ่งของ'}>
       {item && (
@@ -70,7 +79,7 @@ export function ItemDetailModal({
             )}
           </dl>
 
-          <GroupSection item={item} items={items} onMatch={onMatch} onConfirm={onConfirm} />
+          <GroupSection item={item} items={items} onMatch={onMatch} onConfirm={onConfirm} canMatch={isAdmin} />
 
           {item.LS_ID === 5 ? (
             <p className="rounded-xl border border-status-claimed/30 bg-status-claimed/5 p-4 text-sm text-slate-600">
@@ -91,6 +100,32 @@ export function ItemDetailModal({
                 <Clock className="size-4" aria-hidden="true" />
                 จันทร์ - ศุกร์ 08:30 - 16:30 น.
               </p>
+            </section>
+          )}
+
+          {isAdmin && isPendingApproval(item) && (
+            <section className="flex flex-col gap-3 rounded-xl border border-status-pending/40 bg-status-pending/5 p-4">
+              <h3 className="flex items-center gap-2 font-semibold text-orange-700">
+                <ShieldCheck className="size-5" aria-hidden="true" />
+                การตัดสินใจของเจ้าหน้าที่
+              </h3>
+              <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => onApprove?.(item.LD_ID)}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-status-verified px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-600"
+                >
+                  <ShieldCheck className="size-4" aria-hidden="true" />
+                  อนุญาตให้โพสต์ขึ้นบอร์ด
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onReject?.(item)}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-status-lost/40 px-4 py-2.5 text-sm font-semibold text-red-700 transition-colors hover:bg-status-lost/10"
+                >
+                  ไม่อนุมัติ
+                </button>
+              </div>
             </section>
           )}
         </div>
@@ -139,11 +174,13 @@ function GroupSection({
   items,
   onMatch,
   onConfirm,
+  canMatch,
 }: {
   item: TbLookDetail
   items: TbLookDetail[]
   onMatch: (id: number, otherId: number) => void
   onConfirm: (id: number) => void
+  canMatch: boolean
 }) {
   if (item.LD_GroupID === null) {
     if (item.LS_ID > 2) return null
@@ -184,14 +221,21 @@ function GroupSection({
                     </p>
                     <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{c.LD_Note}</p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onMatch(item.LD_ID, c.LD_ID)}
-                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-hover"
-                  >
-                    <Link2 className="size-4" aria-hidden="true" />
-                    จับคู่จริง
-                  </button>
+                  {canMatch ? (
+                    <button
+                      type="button"
+                      onClick={() => onMatch(item.LD_ID, c.LD_ID)}
+                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-hover"
+                    >
+                      <Link2 className="size-4" aria-hidden="true" />
+                      จับคู่จริง
+                    </button>
+                  ) : (
+                    <p className="flex shrink-0 items-start gap-1.5 rounded-lg bg-brand-soft px-3 py-2 text-xs text-brand sm:max-w-56">
+                      <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                      กรุณาติดต่อเจ้าหน้าที่ประชาสัมพันธ์เพื่อตรวจสอบและยืนยันการจับคู่
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ClipboardCheck, Handshake, Inbox, Link2, ShieldCheck, User, XCircle } from 'lucide-react'
+import { ClipboardCheck, Eye, Handshake, Inbox, Link2, ShieldCheck, User, XCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   formatRef,
@@ -15,6 +15,7 @@ import {
   type TbLookDetail,
 } from '@/lib/lost-found'
 import { Modal } from './modal'
+import { ItemDetailModal } from './item-detail-modal'
 import { StatusBadge } from './status-badge'
 import { ItemThumb } from './item-thumb'
 
@@ -24,14 +25,20 @@ export function AdminView({
   onReject,
   onStartHandover,
   onCancel,
+  onMatch,
+  onConfirm,
 }: {
   items: TbLookDetail[]
   onApprove: (id: number) => void
   onReject: (id: number, reason: string) => void
   onStartHandover: (item: TbLookDetail) => void
   onCancel: (id: number) => void
+  onMatch: (id: number, otherId: number) => void
+  onConfirm: (id: number) => void
 }) {
   const [rejecting, setRejecting] = useState<TbLookDetail | null>(null)
+  const [detailId, setDetailId] = useState<number | null>(null)
+  const detail = items.find((i) => i.LD_ID === detailId) ?? null
   const byNewest = (a: TbLookDetail, b: TbLookDetail) => b.LD_CreateDate.localeCompare(a.LD_CreateDate)
   const pendingPosts = items.filter(isPendingApproval).sort(byNewest)
   const readyToReturn = items.filter((i) => i.LS_ID === 4).sort(byNewest)
@@ -72,6 +79,7 @@ export function AdminView({
               <AdminRow
                 key={item.LD_ID}
                 item={item}
+                onOpen={() => setDetailId(item.LD_ID)}
                 action={
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <button
@@ -115,6 +123,7 @@ export function AdminView({
                 key={item.LD_ID}
                 item={item}
                 highlight
+                onOpen={() => setDetailId(item.LD_ID)}
                 action={
                   <button
                     type="button"
@@ -144,6 +153,7 @@ export function AdminView({
               <AdminRow
                 key={item.LD_ID}
                 item={item}
+                onOpen={() => setDetailId(item.LD_ID)}
                 action={
                   item.LD_GroupID === null ? (
                     <button
@@ -174,6 +184,23 @@ export function AdminView({
           </ul>
         )}
       </section>
+
+      <ItemDetailModal
+        item={detail}
+        items={items}
+        viewerRole="admin"
+        onClose={() => setDetailId(null)}
+        onMatch={onMatch}
+        onConfirm={onConfirm}
+        onApprove={(id) => {
+          onApprove(id)
+          setDetailId(null)
+        }}
+        onReject={(target) => {
+          setDetailId(null)
+          setRejecting(target)
+        }}
+      />
 
       <RejectModal
         item={rejecting}
@@ -267,17 +294,38 @@ function RejectModal({
   )
 }
 
-function AdminRow({ item, action, highlight }: { item: TbLookDetail; action: React.ReactNode; highlight?: boolean }) {
+function AdminRow({
+  item,
+  action,
+  highlight,
+  onOpen,
+}: {
+  item: TbLookDetail
+  action: React.ReactNode
+  highlight?: boolean
+  onOpen: () => void
+}) {
   const creator = getUser(item.LD_CreateBy)
   return (
     <li
       className={
         highlight
-          ? 'flex flex-col gap-4 rounded-xl border border-status-verified/40 bg-card p-4 shadow-sm sm:flex-row sm:items-center'
-          : 'flex flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm sm:flex-row sm:items-center'
+          ? 'flex flex-col gap-4 rounded-xl border border-status-verified/40 bg-card p-4 shadow-sm transition-colors hover:border-status-verified sm:flex-row sm:items-center'
+          : 'flex flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm transition-colors hover:border-brand/40 sm:flex-row sm:items-center'
       }
     >
-      <div className="flex min-w-0 flex-1 gap-4">
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={onOpen}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            onOpen()
+          }
+        }}
+        className="flex min-w-0 flex-1 cursor-pointer gap-4 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+      >
         <ItemThumb item={item} className="size-20 shrink-0 rounded-lg" sizes="80px" />
         <div className="flex min-w-0 flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -304,10 +352,16 @@ function AdminRow({ item, action, highlight }: { item: TbLookDetail; action: Rea
                 กลุ่ม {item.LD_GroupID}
               </span>
             )}
+            <span className="inline-flex items-center gap-1 font-medium text-brand">
+              <Eye className="size-3.5" aria-hidden="true" />
+              ดูรายละเอียด
+            </span>
           </div>
         </div>
       </div>
-      <div className="shrink-0">{action}</div>
+      <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+        {action}
+      </div>
     </li>
   )
 }

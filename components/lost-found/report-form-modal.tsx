@@ -1,7 +1,18 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
-import { ArrowLeft, CheckCircle2, ClipboardCheck, HandHelping, PackageSearch, UserCheck } from 'lucide-react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ClipboardCheck,
+  HandHelping,
+  ImagePlus,
+  Loader2,
+  PackageSearch,
+  RefreshCw,
+  Trash2,
+  UserCheck,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   CURRENT_USER,
@@ -11,6 +22,7 @@ import {
   type LookTypeId,
   type TbLookDetail,
 } from '@/lib/lost-found'
+import { uploadItemPhoto } from '@/lib/supabase'
 import type { NewItemInput } from '@/hooks/use-items-store'
 import { Modal } from './modal'
 
@@ -21,6 +33,7 @@ const MAX_NAME = 120
 const MAX_NOTE = 600
 const MIN_NAME = 2
 const MIN_NOTE = 10
+const MAX_PHOTO_MB = 4
 
 export function ReportFormModal({
   open,
@@ -31,7 +44,7 @@ export function ReportFormModal({
   open: boolean
   initial?: TbLookDetail | null
   onClose: () => void
-  onSubmit: (input: NewItemInput) => void
+  onSubmit: (input: NewItemInput) => void | Promise<void>
 }) {
   const editing = initial ?? null
   return (
@@ -52,13 +65,60 @@ function ReportForm({
 }: {
   editing: TbLookDetail | null
   onClose: () => void
-  onSubmit: (input: NewItemInput) => void
+  onSubmit: (input: NewItemInput) => void | Promise<void>
 }) {
   const [lookType, setLookType] = useState<LookTypeId>(editing?.LT_ID ?? 2)
   const [name, setName] = useState(editing?.LD_Name ?? '')
   const [note, setNote] = useState(editing?.LD_Note ?? '')
   const [errors, setErrors] = useState<{ name?: string; note?: string }>({})
   const [draft, setDraft] = useState<NewItemInput | null>(null)
+
+  // รูปภาพ: เก็บไฟล์ที่เลือกไว้ก่อน แล้วอัปโหลดขึ้น Supabase Storage ตอนกดยืนยัน
+  const fileRef = useRef<HTMLInputElement>(null)
+  const objectUrlRef = useRef<string | null>(null)
+  const [photoFile, setPhotoFile] = useState<File | null>(null)
+  const [photoPreview, setPhotoPreview] = useState<string | null>(editing?.LD_Photo ?? null)
+  const [photoRemoved, setPhotoRemoved] = useState(false)
+  const [photoError, setPhotoError] = useState<string | null>(null)
+  const [uploading, setUploading] = useState(false)
+
+  // คืนหน่วยความจำของ object URL เมื่อปิดฟอร์ม
+  useEffect(() => {
+    return () => {
+      if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
+    }
+  }, [])
+
+  function handleFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (!file.type.startsWith('image/')) {
+      setPhotoError('กรุณาเลือกไฟล์รูปภาพเท่านั้น (jpg, png, webp, gif)')
+      return
+    }
+    if (file.size > MAX_PHOTO_MB * 1024 * 1024) {
+      setPhotoError(`ขนาดไฟล์รูปต้องไม่เกิน ${MAX_PHOTO_MB} MB`)
+      return
+    }
+    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current)
+    objectUrlRef.current = URL.createObjectURL(file)
+    setPhotoFile(file)
+    setPhotoRemoved(false)
+    setPhotoPreview(objectUrlRef.current)
+    setPhotoError(null)
+  }
+
+  function removePhoto() {
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current)
+      objectUrlRef.current = null
+    }
+    setPhotoFile(null)
+    setPhotoRemoved(true)
+    setPhotoPreview(null)
+    setPhotoError(null)
+  }
 
   // ตรวจสอบฟิลด์สำคัญให้ครบก่อนไปขั้นตอนสรุป
   function handleReview(e: FormEvent<HTMLFormElement>) {
@@ -79,9 +139,37 @@ function ReportForm({
     })
   }
 
+  // ยืนยันแล้วบันทึก: อัปโหลดรูป (ถ้ามี) แล้วเก็บเฉพาะ public URL ลงคอลัมน์ LD_Photo
+  async function handleConfirm() {
+    if (!draft) return
+    setUploading(true)
+    setPhotoError(null)
+    try {
+      let photo: string | null = draft.LD_Photo ?? null
+      if (photoFile) photo = await uploadItemPhoto(photoFile)
+      else if (photoRemoved) photo = null
+      await onSubmit({ ...draft, LD_Photo: photo })
+    } catch (err) {
+      setPhotoError(err instanceof Error ? err.message : 'อัปโหลดรูปไม่สำเร็จ กรุณาลองใหม่')
+      setDraft(null)
+      setUploading(false)
+    }
+  }
+
   if (draft) {
     return (
-      <ConfirmSummary draft={draft} editing={editing} onBack={() => setDraft(null)} onConfirm={() => onSubmit(draft)} />
+      <ConfirmSummary
+        draft={draft}
+        editing={editing}
+        photo={photoPreview}
+        uploading={uploading}
+        photoError={photoError}
+        onBack={() => {
+          setPhotoError(null)
+          setDraft(null)
+        }}
+        onConfirm={handleConfirm}
+      />
     )
   }
 
@@ -148,6 +236,52 @@ function ReportForm({
         />
       </Field>
 
+      <div className="flex flex-col gap-1.5">
+        <span className="text-sm font-medium">รูปภาพสิ่งของ (ไม่บังคับ)</span>
+        {photoPreview ? (
+          <div className="overflow-hidden rounded-xl border">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={photoPreview} alt="ตัวอย่างรูปสิ่งของ" className="aspect-video w-full bg-muted object-contain" />
+            <div className="flex gap-2 border-t bg-muted/40 p-2">
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-lg border bg-white px-3 py-1.5 text-xs font-medium transition-colors hover:bg-muted"
+              >
+                <RefreshCw className="size-3.5" aria-hidden="true" />
+                เปลี่ยนรูป
+              </button>
+              <button
+                type="button"
+                onClick={removePhoto}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-status-lost/40 bg-white px-3 py-1.5 text-xs font-medium text-red-700 transition-colors hover:bg-status-lost/10"
+              >
+                <Trash2 className="size-3.5" aria-hidden="true" />
+                ลบรูป
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-sm text-muted-foreground transition-colors hover:border-brand hover:bg-brand-soft hover:text-brand"
+          >
+            <ImagePlus className="size-7" aria-hidden="true" />
+            เลือกรูปจากเครื่อง (ไม่เกิน {MAX_PHOTO_MB} MB)
+          </button>
+        )}
+        <input
+          ref={fileRef}
+          id="LD_Photo"
+          type="file"
+          accept="image/*"
+          onChange={handleFile}
+          className="hidden"
+        />
+        {photoError && <p className="text-xs font-medium text-status-lost">{photoError}</p>}
+      </div>
+
       <p className="flex items-start gap-2 rounded-lg bg-muted/60 p-3 text-sm text-foreground/80">
         <UserCheck className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden="true" />
         <span>
@@ -191,11 +325,17 @@ function ReportForm({
 function ConfirmSummary({
   draft,
   editing,
+  photo,
+  uploading,
+  photoError,
   onBack,
   onConfirm,
 }: {
   draft: NewItemInput
   editing: TbLookDetail | null
+  photo: string | null
+  uploading: boolean
+  photoError: string | null
   onBack: () => void
   onConfirm: () => void
 }) {
@@ -214,7 +354,26 @@ function ConfirmSummary({
           label="ผู้แจ้ง"
           value={`${CURRENT_USER.FullName} (${CURRENT_USER.Code}) · ${USER_TYPES[CURRENT_USER.type]}`}
         />
+        <div className="flex flex-col gap-1.5">
+          <dt className="text-xs text-muted-foreground">รูปภาพ</dt>
+          <dd>
+            {photo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={photo}
+                alt="ตัวอย่างรูปสิ่งของ"
+                className="aspect-video w-full rounded-lg border bg-white object-contain"
+              />
+            ) : (
+              <span className="text-muted-foreground">ไม่มีรูปภาพ (ใช้ภาพตัวอย่างของระบบ)</span>
+            )}
+          </dd>
+        </div>
       </dl>
+
+      {photoError && (
+        <p className="rounded-lg bg-status-lost/10 p-3 text-sm text-red-700">{photoError}</p>
+      )}
 
       {!editing && draft.LT_ID === 2 && (
         <p className="rounded-lg bg-status-pending/10 p-3 text-sm text-orange-800">
@@ -231,19 +390,30 @@ function ConfirmSummary({
       <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
         <button
           type="button"
+          disabled={uploading}
           onClick={onBack}
-          className="inline-flex items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors hover:bg-muted"
+          className="inline-flex items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors hover:bg-muted disabled:opacity-60"
         >
           <ArrowLeft className="size-4" aria-hidden="true" />
           ย้อนกลับไปแก้ไข
         </button>
         <button
           type="button"
+          disabled={uploading}
           onClick={onConfirm}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-hover"
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-hover disabled:opacity-60"
         >
-          <CheckCircle2 className="size-4" aria-hidden="true" />
-          ยืนยันและบันทึก
+          {uploading ? (
+            <>
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              กำลังบันทึก…
+            </>
+          ) : (
+            <>
+              <CheckCircle2 className="size-4" aria-hidden="true" />
+              ยืนยันและบันทึก
+            </>
+          )}
         </button>
       </div>
     </div>

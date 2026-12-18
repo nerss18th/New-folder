@@ -167,6 +167,8 @@ export function LostFoundApp() {
             onReject={handleReject}
             onStartHandover={setHandoverItem}
             onCancel={handleCancel}
+            onMatch={handleMatch}
+            onConfirm={handleConfirm}
           />
         )}
       </main>

@@ -16,7 +16,7 @@ import {
 
 const TABLE = 'TbLookDetail'
 
-export type NewItemInput = { LT_ID: LookTypeId; LD_Name: string; LD_Note: string }
+export type NewItemInput = { LT_ID: LookTypeId; LD_Name: string; LD_Note: string; LD_Photo?: string | null }
 
 /** คืนเฉพาะแถวที่ข้อมูลเปลี่ยนไปจริง (เทียบกับชุดเดิม) เพื่อเขียนกลับฐานข้อมูลแบบไม่ซ้ำซ้อน */
 function changedRows(base: TbLookDetail[], next: TbLookDetail[]): TbLookDetail[] {
@@ -95,7 +95,7 @@ export function useItemsStore() {
       LD_TakeType: null,
       LD_TakeBy: null,
       LD_TakeDate: null,
-      LD_Photo: null,
+      LD_Photo: input.LD_Photo ?? null,
       LD_GroupID: null,
     }
     const next = await apply((list) => [item, ...list])
@@ -106,7 +106,11 @@ export function useItemsStore() {
   const editItem = useCallback(
     async (id: number, input: NewItemInput) => {
       await apply((list) =>
-        list.map((i) => (i.LD_ID === id ? { ...i, LD_Name: input.LD_Name, LD_Note: input.LD_Note } : i)),
+        list.map((i) =>
+          i.LD_ID === id
+            ? { ...i, LD_Name: input.LD_Name, LD_Note: input.LD_Note, LD_Photo: input.LD_Photo ?? null }
+            : i,
+        ),
       )
     },
     [apply],
