@@ -33,7 +33,7 @@ export function LostFoundApp() {
     reload,
   } = useItemsStore(isStaff)
 
-  const [role, setRole] = useState<Role>('public')
+  const [role, setRole] = useState<Role>(isStaff ? 'admin' : 'public')
   const [authOpen, setAuthOpen] = useState(false)
   const [handoverItem, setHandoverItem] = useState<TbLookDetail | null>(null)
   const [reportOpen, setReportOpen] = useState(false)
@@ -49,6 +49,12 @@ export function LostFoundApp() {
   useEffect(() => {
     if (!isStaff && role !== 'public') setRole('public')
   }, [isStaff, role])
+
+  // เจ้าหน้าที่ประชาสัมพันธ์เข้าสู่ระบบ → เริ่มที่มุมมองจุดประชาสัมพันธ์ (admin) ทันที
+  // หลังจากนั้นสลับมุมมองกระดานข่าว/จุดประชาสัมพันธ์ได้จากแท็บด้านบนตามปกติ
+  useEffect(() => {
+    if (isStaff) setRole('admin')
+  }, [isStaff])
 
   const viewer: Viewer | null = profile ? { fullName: profile.full_name, role: profile.role } : null
   const reporter: Reporter = profile
@@ -223,6 +229,7 @@ export function LostFoundApp() {
           <PublicView
             items={items}
             currentUserId={profile?.id ?? null}
+            viewerRole={profile?.role ?? 'public'}
             onReport={openReport}
             onMatch={handleMatch}
             onConfirm={handleConfirm}

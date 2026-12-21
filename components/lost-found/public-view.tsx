@@ -25,6 +25,7 @@ type CategoryFilter = 'all' | CategoryId
 export function PublicView({
   items,
   currentUserId,
+  viewerRole = 'public',
   onReport,
   onMatch,
   onConfirm,
@@ -33,6 +34,11 @@ export function PublicView({
 }: {
   items: TbLookDetail[]
   currentUserId: string | null
+  /**
+   * มุมมองผู้ใช้ปัจจุบัน — ส่งต่อให้ ItemDetailModal เพื่อควบคุมการแสดงปุ่มเจ้าหน้าที่
+   * เมื่อเจ้าหน้าที่ประชาสัมพันธ์ (staff) ล็อกอินอยู่ ต้องได้ค่า 'staff' เสมอ ไม่ใช่ 'public'/'student'
+   */
+  viewerRole?: 'public' | 'admin' | 'staff' | 'student'
   onReport: () => void
   onMatch: (id: number, otherId: number) => void
   onConfirm: (id: number) => void
@@ -239,6 +245,7 @@ export function PublicView({
       <ItemDetailModal
         item={selected}
         items={items}
+        viewerRole={viewerRole}
         onClose={() => setSelectedId(null)}
         onMatch={onMatch}
         onConfirm={onConfirm}

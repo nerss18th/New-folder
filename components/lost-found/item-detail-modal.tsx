@@ -41,9 +41,9 @@ export function ItemDetailModal({
   /**
    * มุมมองผู้ใช้ปัจจุบัน — ปุ่ม "จับคู่จริง" และปุ่มตัดสินใจใช้ได้เฉพาะเจ้าหน้าที่ประชาสัมพันธ์
    */
-  viewerRole?: 'public' | 'admin' | 'student'
+  viewerRole?: 'public' | 'admin' | 'staff' | 'student'
 }) {
-  const isAdmin = viewerRole === 'admin'
+  const isAdminOrStaff = viewerRole === 'admin' || viewerRole === 'staff'
   return (
     <Modal open={item !== null} onClose={onClose} title={item?.LD_Name ?? 'รายละเอียดสิ่งของ'}>
       {item && (
@@ -82,7 +82,7 @@ export function ItemDetailModal({
             )}
           </dl>
 
-          <GroupSection item={item} items={items} onMatch={onMatch} onConfirm={onConfirm} canMatch={isAdmin} />
+          <GroupSection item={item} items={items} onMatch={onMatch} onConfirm={onConfirm} canMatch={isAdminOrStaff} />
 
           {item.LS_ID === 5 ? (
             <p className="rounded-xl border border-status-claimed/30 bg-status-claimed/5 p-4 text-sm text-slate-600">
@@ -106,7 +106,7 @@ export function ItemDetailModal({
             </section>
           )}
 
-          {isAdmin && isPendingApproval(item) && (
+          {isAdminOrStaff && isPendingApproval(item) && (
             <section className="flex flex-col gap-3 rounded-xl border border-status-pending/40 bg-status-pending/5 p-4">
               <h3 className="flex items-center gap-2 font-semibold text-orange-700">
                 <ShieldCheck className="size-5" aria-hidden="true" />
