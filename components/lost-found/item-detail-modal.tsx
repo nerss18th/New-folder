@@ -36,10 +36,12 @@ export function ItemDetailModal({
   onClose: () => void
   onMatch: (id: number, otherId: number) => void
   onConfirm: (id: number) => void
-  /** มุมมองผู้ใช้ปัจจุบัน — ปุ่ม "จับคู่จริง" และปุ่มตัดสินใจใช้ได้เฉพาะเจ้าหน้าที่ประชาสัมพันธ์ */
-  viewerRole?: 'public' | 'admin'
   onApprove?: (id: number) => void
   onReject?: (item: TbLookDetail) => void
+  /**
+   * มุมมองผู้ใช้ปัจจุบัน — ปุ่ม "จับคู่จริง" และปุ่มตัดสินใจใช้ได้เฉพาะเจ้าหน้าที่ประชาสัมพันธ์
+   */
+  viewerRole?: 'public' | 'admin' | 'student'
 }) {
   const isAdmin = viewerRole === 'admin'
   return (
@@ -265,7 +267,7 @@ function GroupSection({
           </li>
         ))}
       </ul>
-      {item.LS_ID === 3 && (
+      {canMatch && item.LS_ID === 3 && (
         <button
           type="button"
           onClick={() => onConfirm(item.LD_ID)}

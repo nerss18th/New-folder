@@ -216,7 +216,13 @@ export function useItemsStore(canAutoMatchWrite = false) {
     [apply],
   )
 
-  const confirmReturn = useCallback((id: number) => updateGroup(id, () => ({ LS_ID: 4 as LookStepId })), [updateGroup])
+  const confirmReturn = useCallback((id: number) => {
+    if (!canAutoMatchWrite) {
+      console.warn('ไม่มีสิทธิ์: เพียงเจ้าหน้าที่ประชาสัมพันธ์เท่านั้นที่ยืนยันรับคืนได้')
+      return
+    }
+    return updateGroup(id, () => ({ LS_ID: 4 as LookStepId }))
+  }, [updateGroup, canAutoMatchWrite])
 
   const recordHandover = useCallback(
     (id: number, handover: HandoverInput) => {

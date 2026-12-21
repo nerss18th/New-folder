@@ -142,6 +142,7 @@ export function LostFoundApp() {
   }
 
   async function handleConfirm(id: number) {
+    if (!guardStaff()) return
     await confirmReturn(id)
     notify(`ยืนยันรับคืน #${formatRef(id)} แล้ว กรุณาติดต่อรับของที่จุดประชาสัมพันธ์`)
   }
