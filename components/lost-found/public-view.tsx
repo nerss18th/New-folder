@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Handshake, Inbox, Info, Pencil, Plus, Search, SearchX, XCircle } from 'lucide-react'
+import { Info, Pencil, Plus, Search, SearchX, XCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   CATEGORIES,
@@ -47,21 +47,6 @@ export function PublicView({
 
   // รายการที่รออนุมัติจะไม่ถูกเผยแพร่บนกระดานสาธารณะ
   const visible = useMemo(() => items.filter(isVisibleToPublic), [items])
-
-  // ตัวเลขสรุป 3 ช่อง (แทนการ์ดสถานะละเอียด 1-5 เพื่อลดความรก)
-  // แบ่งแบบไม่ทับซ้อนกัน: "รอรับคืน" (ขั้น 3-4) มาก่อน แล้วที่เหลือแยกตามประเภท
-  // ทำให้ผลรวมทั้งสามช่องเท่ากับจำนวนรายการที่แสดงบนบอร์ดเสมอ
-  const summary = useMemo(() => {
-    let lost = 0
-    let found = 0
-    let waiting = 0
-    for (const i of visible) {
-      if (i.LS_ID === 3 || i.LS_ID === 4) waiting++
-      else if (i.LT_ID === 2) lost++
-      else found++
-    }
-    return { lost, found, waiting }
-  }, [visible])
 
   // รายการที่ผู้ใช้ปัจจุบันแจ้งไว้ (ยังไม่ถูกยกเลิก) ใช้แสดงส่วน "รายการของฉัน"
   const myItems = useMemo(
@@ -112,12 +97,6 @@ export function PublicView({
           แจ้งของหาย / เก็บของได้
         </button>
       </section>
-
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <StatCard label="ของหาย / ตามหา" value={summary.lost} icon={Search} tone="lost" />
-        <StatCard label="เก็บได้ / รอเจ้าของ" value={summary.found} icon={Inbox} tone="found" />
-        <StatCard label="รอรับคืน" value={summary.waiting} icon={Handshake} tone="waiting" />
-      </dl>
 
       {myItems.length > 0 && (
         <section aria-labelledby="my-items-heading" className="flex flex-col gap-3">
@@ -264,35 +243,6 @@ export function PublicView({
         onMatch={onMatch}
         onConfirm={onConfirm}
       />
-    </div>
-  )
-}
-
-const STAT_TONES = {
-  lost: { card: 'border-status-lost/20 bg-status-lost/5', icon: 'text-status-lost' },
-  found: { card: 'border-brand/20 bg-brand-soft', icon: 'text-brand' },
-  waiting: { card: 'border-status-verified/20 bg-status-verified/5', icon: 'text-status-verified' },
-} as const
-
-function StatCard({
-  label,
-  value,
-  icon: Icon,
-  tone,
-}: {
-  label: string
-  value: number
-  icon: typeof Search
-  tone: keyof typeof STAT_TONES
-}) {
-  const t = STAT_TONES[tone]
-  return (
-    <div className={cn('flex items-center justify-between gap-4 rounded-xl border p-5 shadow-sm', t.card)}>
-      <div className="min-w-0">
-        <dt className="text-sm font-medium text-pretty text-muted-foreground">{label}</dt>
-        <dd className="mt-1 text-4xl font-bold tabular-nums text-foreground">{value}</dd>
-      </div>
-      <Icon className={cn('size-9 shrink-0', t.icon)} aria-hidden="true" />
     </div>
   )
 }
