@@ -1,17 +1,22 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, Loader2, MapPin, RotateCw } from 'lucide-react'
 import { useItemsStore, type NewItemInput } from '@/hooks/use-items-store'
+import { useAuth } from '@/hooks/use-auth'
 import { formatRef, getUser, INFO_DESK, isPendingApproval, type HandoverInput, type TbLookDetail } from '@/lib/lost-found'
 import { HandoverModal } from './handover-modal'
-import { AppHeader, type Role } from './app-header'
+import { AppHeader, type Role, type Viewer } from './app-header'
+import { AuthModal } from './auth-modal'
 import { PublicView } from './public-view'
 import { AdminView } from './admin-view'
-import { ReportFormModal } from './report-form-modal'
+import { ReportFormModal, type Reporter } from './report-form-modal'
 import { Toast, type ToastMessage } from './toast'
 
 export function LostFoundApp() {
+  const { profile, loading: authLoading, signIn, signUp, signOut } = useAuth()
+  const isStaff = profile?.role === 'staff'
+
   const {
     items,
     loading,
@@ -26,8 +31,10 @@ export function LostFoundApp() {
     cancelItem,
     resetItems,
     reload,
-  } = useItemsStore()
+  } = useItemsStore(isStaff)
+
   const [role, setRole] = useState<Role>('public')
+  const [authOpen, setAuthOpen] = useState(false)
   const [handoverItem, setHandoverItem] = useState<TbLookDetail | null>(null)
   const [reportOpen, setReportOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<TbLookDetail | null>(null)
@@ -38,10 +45,48 @@ export function LostFoundApp() {
   }, [])
   const dismissToast = useCallback(() => setToast(null), [])
 
+  // ผู้ใช้ที่ไม่ใช่เจ้าหน้าที่ต้องอยู่มุมมองกระดานข่าวเสมอ
+  useEffect(() => {
+    if (!isStaff && role !== 'public') setRole('public')
+  }, [isStaff, role])
+
+  const viewer: Viewer | null = profile ? { fullName: profile.full_name, role: profile.role } : null
+  const reporter: Reporter = profile
+    ? { fullName: profile.full_name, code: profile.student_code, role: profile.role }
+    : { fullName: '', code: null, role: 'student' }
+
   const readyCount = items.filter((i) => i.LS_ID === 4).length
   const pendingApprovalCount = items.filter(isPendingApproval).length
 
+  // เปิดฟอร์มแจ้งของหาย/เก็บของได้ — ต้องเข้าสู่ระบบก่อน
+  function openReport() {
+    if (!profile) {
+      notify('กรุณาเข้าสู่ระบบก่อนแจ้งของหาย / เก็บของได้', 'info')
+      setAuthOpen(true)
+      return
+    }
+    setEditingItem(null)
+    setReportOpen(true)
+  }
+
+  async function handleLogout() {
+    await signOut()
+    setRole('public')
+    notify('ออกจากระบบแล้ว', 'info')
+  }
+
+  // เฉพาะเจ้าหน้าที่ประชาสัมพันธ์เท่านั้นที่จัดการเคสในจุดประชาสัมพันธ์ได้
+  function guardStaff(): boolean {
+    if (isStaff) return true
+    notify('เฉพาะเจ้าหน้าที่ประชาสัมพันธ์เท่านั้นที่ดำเนินการส่วนนี้ได้', 'info')
+    return false
+  }
+
   async function handleSubmit(input: NewItemInput) {
+    if (!profile) {
+      setAuthOpen(true)
+      return
+    }
     if (editingItem) {
       const id = editingItem.LD_ID
       await editItem(id, input)
@@ -50,7 +95,7 @@ export function LostFoundApp() {
       notify(`แก้ไขรายการ #${formatRef(id)} เรียบร้อย · รอเจ้าหน้าที่ประชาสัมพันธ์ตรวจสอบ`, 'info')
       return
     }
-    const item = await addItem(input)
+    const item = await addItem(input, { userId: profile.id, role: profile.role })
     setReportOpen(false)
     if (item.LT_ID === 2) {
       notify(
@@ -65,6 +110,7 @@ export function LostFoundApp() {
   }
 
   async function handleApprove(id: number) {
+    if (!guardStaff()) return
     const matches = await approveItem(id)
     notify(
       matches > 0
@@ -74,6 +120,7 @@ export function LostFoundApp() {
   }
 
   async function handleReject(id: number, reason: string) {
+    if (!guardStaff()) return
     await cancelItem(id)
     notify(`ไม่อนุมัติโพสต์ #${formatRef(id)} · เหตุผล: ${reason}`, 'info')
   }
@@ -89,6 +136,7 @@ export function LostFoundApp() {
   }
 
   async function handleMatch(id: number, otherId: number) {
+    if (!guardStaff()) return
     const groupId = await matchItems(id, otherId)
     notify(`จับคู่ #${formatRef(id)} กับ #${formatRef(otherId)} แล้ว (กลุ่ม ${groupId}) · นัดหมายรับคืน`)
   }
@@ -99,17 +147,20 @@ export function LostFoundApp() {
   }
 
   async function handleHandover(id: number, handover: HandoverInput) {
+    if (!guardStaff()) return
     await recordHandover(id, handover)
     setHandoverItem(null)
     notify(`บันทึกการส่งมอบ #${formatRef(id)} คืนให้ ${getUser(handover.LD_TakeBy)?.FullName ?? ''} เรียบร้อย`)
   }
 
   async function handleCancel(id: number) {
+    if (!guardStaff()) return
     await cancelItem(id)
     notify(`ยกเลิกและปิดรายการ #${formatRef(id)} แล้ว`, 'info')
   }
 
   async function handleReset() {
+    if (!guardStaff()) return
     if (!window.confirm('ต้องการรีเซ็ตข้อมูลกลับเป็นข้อมูลตัวอย่างใช่หรือไม่?')) return
     try {
       await resetItems()
@@ -119,17 +170,22 @@ export function LostFoundApp() {
     }
   }
 
+  const initializing = authLoading || loading
+
   return (
     <div className="flex min-h-dvh flex-col">
       <AppHeader
         role={role}
         onRoleChange={setRole}
+        viewer={viewer}
         pendingCount={pendingApprovalCount + readyCount}
+        onLogin={() => setAuthOpen(true)}
+        onLogout={handleLogout}
         onReset={handleReset}
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:py-8">
-        {loading ? (
+        {initializing ? (
           <div className="flex flex-col items-center justify-center gap-3 py-24 text-muted-foreground">
             <Loader2 className="size-7 animate-spin text-brand" aria-hidden="true" />
             <p>กำลังโหลดข้อมูลจาก Supabase…</p>
@@ -140,7 +196,8 @@ export function LostFoundApp() {
             <p className="font-semibold text-red-700">เชื่อมต่อฐานข้อมูลไม่สำเร็จ</p>
             <p className="text-sm text-foreground/70">{error}</p>
             <p className="text-sm text-muted-foreground">
-              กรุณารันไฟล์ <span className="font-mono">supabase/schema.sql</span> ใน Supabase SQL Editor ก่อน
+              กรุณารันไฟล์ <span className="font-mono">supabase/schema.sql</span> และ{' '}
+              <span className="font-mono">supabase/auth.sql</span> ใน Supabase SQL Editor ก่อน
             </p>
             <button
               type="button"
@@ -151,16 +208,7 @@ export function LostFoundApp() {
               ลองใหม่
             </button>
           </div>
-        ) : role === 'public' ? (
-          <PublicView
-            items={items}
-            onReport={() => setReportOpen(true)}
-            onMatch={handleMatch}
-            onConfirm={handleConfirm}
-            onEdit={handleEdit}
-            onCancelOwn={handleCancelOwn}
-          />
-        ) : (
+        ) : isStaff && role === 'admin' ? (
           <AdminView
             items={items}
             onApprove={handleApprove}
@@ -169,6 +217,16 @@ export function LostFoundApp() {
             onCancel={handleCancel}
             onMatch={handleMatch}
             onConfirm={handleConfirm}
+          />
+        ) : (
+          <PublicView
+            items={items}
+            currentUserId={profile?.id ?? null}
+            onReport={openReport}
+            onMatch={handleMatch}
+            onConfirm={handleConfirm}
+            onEdit={handleEdit}
+            onCancelOwn={handleCancelOwn}
           />
         )}
       </main>
@@ -183,15 +241,19 @@ export function LostFoundApp() {
         </div>
       </footer>
 
-      <ReportFormModal
-        open={reportOpen}
-        initial={editingItem}
-        onClose={() => {
-          setReportOpen(false)
-          setEditingItem(null)
-        }}
-        onSubmit={handleSubmit}
-      />
+      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onSignIn={signIn} onSignUp={signUp} />
+      {profile && (
+        <ReportFormModal
+          open={reportOpen}
+          initial={editingItem}
+          reporter={reporter}
+          onClose={() => {
+            setReportOpen(false)
+            setEditingItem(null)
+          }}
+          onSubmit={handleSubmit}
+        />
+      )}
       <HandoverModal
         item={handoverItem}
         items={items}

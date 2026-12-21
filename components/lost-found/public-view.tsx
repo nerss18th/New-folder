@@ -1,17 +1,17 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Info, Pencil, Plus, Search, SearchX, XCircle } from 'lucide-react'
+import { Handshake, Inbox, Info, Pencil, Plus, Search, SearchX, XCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
+  CATEGORIES,
   canOwnerManage,
+  categoryOf,
   formatRef,
   isOwnItem,
   isVisibleToPublic,
-  LOOK_STEPS,
   LOOK_TYPES,
-  STEP_META,
-  type LookStepId,
+  type CategoryId,
   type LookTypeId,
   type TbLookDetail,
 } from '@/lib/lost-found'
@@ -19,11 +19,12 @@ import { ItemCard } from './item-card'
 import { ItemDetailModal } from './item-detail-modal'
 import { StatusBadge } from './status-badge'
 
-type StepFilter = 'all' | LookStepId
 type TypeFilter = 'all' | LookTypeId
+type CategoryFilter = 'all' | CategoryId
 
 export function PublicView({
   items,
+  currentUserId,
   onReport,
   onMatch,
   onConfirm,
@@ -31,6 +32,7 @@ export function PublicView({
   onCancelOwn,
 }: {
   items: TbLookDetail[]
+  currentUserId: string | null
   onReport: () => void
   onMatch: (id: number, otherId: number) => void
   onConfirm: (id: number) => void
@@ -38,18 +40,36 @@ export function PublicView({
   onCancelOwn: (id: number) => void
 }) {
   const [query, setQuery] = useState('')
-  const [step, setStep] = useState<StepFilter>('all')
   const [lookType, setLookType] = useState<TypeFilter>('all')
+  const [category, setCategory] = useState<CategoryFilter>('all')
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const selected = items.find((i) => i.LD_ID === selectedId) ?? null
 
   // รายการที่รออนุมัติจะไม่ถูกเผยแพร่บนกระดานสาธารณะ
   const visible = useMemo(() => items.filter(isVisibleToPublic), [items])
 
+  // ตัวเลขสรุป 3 ช่อง (แทนการ์ดสถานะละเอียด 1-5 เพื่อลดความรก)
+  // แบ่งแบบไม่ทับซ้อนกัน: "รอรับคืน" (ขั้น 3-4) มาก่อน แล้วที่เหลือแยกตามประเภท
+  // ทำให้ผลรวมทั้งสามช่องเท่ากับจำนวนรายการที่แสดงบนบอร์ดเสมอ
+  const summary = useMemo(() => {
+    let lost = 0
+    let found = 0
+    let waiting = 0
+    for (const i of visible) {
+      if (i.LS_ID === 3 || i.LS_ID === 4) waiting++
+      else if (i.LT_ID === 2) lost++
+      else found++
+    }
+    return { lost, found, waiting }
+  }, [visible])
+
   // รายการที่ผู้ใช้ปัจจุบันแจ้งไว้ (ยังไม่ถูกยกเลิก) ใช้แสดงส่วน "รายการของฉัน"
   const myItems = useMemo(
-    () => items.filter((i) => isOwnItem(i) && i.LS_ID !== 5).sort((a, b) => b.LD_CreateDate.localeCompare(a.LD_CreateDate)),
-    [items],
+    () =>
+      items
+        .filter((i) => isOwnItem(i, currentUserId) && i.LS_ID !== 5)
+        .sort((a, b) => b.LD_CreateDate.localeCompare(a.LD_CreateDate)),
+    [items, currentUserId],
   )
 
   const typed = useMemo(
@@ -60,23 +80,23 @@ export function PublicView({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase().replace(/^#/, '')
     return typed
-      .filter((i) => step === 'all' || i.LS_ID === step)
+      .filter((i) => category === 'all' || categoryOf(i) === category)
       .filter((i) => !q || i.LD_Name.toLowerCase().includes(q) || formatRef(i.LD_ID).toLowerCase().includes(q))
       .sort((a, b) => {
         if ((a.LS_ID === 5) !== (b.LS_ID === 5)) return a.LS_ID === 5 ? 1 : -1
         return b.LD_CreateDate.localeCompare(a.LD_CreateDate)
       })
-  }, [typed, query, step])
+  }, [typed, query, category])
 
-  const counts = useMemo(() => {
-    const c: Record<string, number> = { all: typed.length }
-    for (const s of LOOK_STEPS) c[s.LS_ID] = typed.filter((i) => i.LS_ID === s.LS_ID).length
+  const categoryCounts = useMemo(() => {
+    const c: Record<string, number> = {}
+    for (const cat of CATEGORIES) c[cat.LC_ID] = typed.filter((i) => categoryOf(i) === cat.LC_ID).length
     return c
   }, [typed])
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-balance text-foreground sm:text-3xl">กระดานข่าวของหาย & เก็บของได้</h1>
           <p className="mt-1 text-pretty text-muted-foreground">
@@ -86,12 +106,18 @@ export function PublicView({
         <button
           type="button"
           onClick={onReport}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-hover"
+          className="inline-flex shrink-0 items-center justify-center gap-2.5 rounded-xl bg-brand px-7 py-4 text-base font-bold text-white shadow-lg shadow-brand/25 transition-all hover:-translate-y-0.5 hover:bg-brand-hover hover:shadow-xl focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:outline-none"
         >
-          <Plus className="size-4" aria-hidden="true" />
+          <Plus className="size-5" aria-hidden="true" />
           แจ้งของหาย / เก็บของได้
         </button>
       </section>
+
+      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <StatCard label="ของหาย / ตามหา" value={summary.lost} icon={Search} tone="lost" />
+        <StatCard label="เก็บได้ / รอเจ้าของ" value={summary.found} icon={Inbox} tone="found" />
+        <StatCard label="รอรับคืน" value={summary.waiting} icon={Handshake} tone="waiting" />
+      </dl>
 
       {myItems.length > 0 && (
         <section aria-labelledby="my-items-heading" className="flex flex-col gap-3">
@@ -115,7 +141,7 @@ export function PublicView({
                   <p className="font-semibold text-pretty">{item.LD_Name}</p>
                   <p className="line-clamp-1 text-sm text-muted-foreground">{item.LD_Note}</p>
                 </div>
-                {canOwnerManage(item) ? (
+                {canOwnerManage(item, currentUserId) ? (
                   <div className="flex shrink-0 gap-2">
                     <button
                       type="button"
@@ -183,29 +209,28 @@ export function PublicView({
             ))}
           </select>
         </div>
-        <div role="group" aria-label="กรองตามขั้นตอน" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-          {(['all', ...LOOK_STEPS.map((s) => s.LS_ID)] as StepFilter[]).map((s) => {
-            const active = step === s
-            const label = s === 'all' ? 'ทั้งหมด' : LOOK_STEPS[s - 1].LS_Name
+
+        <div role="group" aria-label="กรองตามหมวดหมู่" className="flex flex-wrap gap-2">
+          {(['all', ...CATEGORIES.map((c) => c.LC_ID)] as CategoryFilter[]).map((c) => {
+            const active = category === c
+            const label = c === 'all' ? 'ทุกหมวดหมู่' : CATEGORIES.find((x) => x.LC_ID === c)!.LC_Name
             return (
               <button
-                key={s}
+                key={c}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setStep(s)}
+                onClick={() => setCategory(c)}
                 className={cn(
-                  'inline-flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
+                  'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors',
                   active ? 'border-brand bg-brand text-white' : 'bg-white text-foreground/80 hover:bg-muted',
                 )}
               >
-                {s !== 'all' && (
-                  <span className={cn('size-2 rounded-full', STEP_META[s].dotClassName)} aria-hidden="true" />
-                )}
-                {s !== 'all' && <span className="font-mono text-xs opacity-70">{s}</span>}
                 {label}
-                <span className={cn('rounded-full px-1.5 text-xs', active ? 'bg-white/20' : 'bg-muted')}>
-                  {counts[s]}
-                </span>
+                {c !== 'all' && (
+                  <span className={cn('rounded-full px-1.5', active ? 'bg-white/20' : 'bg-muted')}>
+                    {categoryCounts[c]}
+                  </span>
+                )}
               </button>
             )
           })}
@@ -228,7 +253,7 @@ export function PublicView({
         <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed bg-card px-6 py-16 text-center">
           <SearchX className="size-10 text-muted-foreground" aria-hidden="true" />
           <p className="font-medium">ไม่พบรายการที่ตรงกับการค้นหา</p>
-          <p className="text-sm text-muted-foreground">ลองเปลี่ยนคำค้นหา หรือตัวกรองขั้นตอน/ประเภท</p>
+          <p className="text-sm text-muted-foreground">ลองเปลี่ยนคำค้นหา หรือตัวกรองหมวดหมู่/ขั้นตอน/ประเภท</p>
         </div>
       )}
 
@@ -239,6 +264,35 @@ export function PublicView({
         onMatch={onMatch}
         onConfirm={onConfirm}
       />
+    </div>
+  )
+}
+
+const STAT_TONES = {
+  lost: { card: 'border-status-lost/20 bg-status-lost/5', icon: 'text-status-lost' },
+  found: { card: 'border-brand/20 bg-brand-soft', icon: 'text-brand' },
+  waiting: { card: 'border-status-verified/20 bg-status-verified/5', icon: 'text-status-verified' },
+} as const
+
+function StatCard({
+  label,
+  value,
+  icon: Icon,
+  tone,
+}: {
+  label: string
+  value: number
+  icon: typeof Search
+  tone: keyof typeof STAT_TONES
+}) {
+  const t = STAT_TONES[tone]
+  return (
+    <div className={cn('flex items-center justify-between gap-4 rounded-xl border p-5 shadow-sm', t.card)}>
+      <div className="min-w-0">
+        <dt className="text-sm font-medium text-pretty text-muted-foreground">{label}</dt>
+        <dd className="mt-1 text-4xl font-bold tabular-nums text-foreground">{value}</dd>
+      </div>
+      <Icon className={cn('size-9 shrink-0', t.icon)} aria-hidden="true" />
     </div>
   )
 }

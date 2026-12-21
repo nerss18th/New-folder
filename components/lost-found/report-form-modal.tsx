@@ -15,16 +15,26 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
-  CURRENT_USER,
+  CATEGORIES,
+  categoryName,
+  DEFAULT_CATEGORY_ID,
   formatRef,
   lookTypeName,
-  USER_TYPES,
+  userRoleLabel,
+  type CategoryId,
   type LookTypeId,
   type TbLookDetail,
+  type UserRole,
 } from '@/lib/lost-found'
 import { uploadItemPhoto } from '@/lib/supabase'
 import type { NewItemInput } from '@/hooks/use-items-store'
 import { Modal } from './modal'
+
+export type Reporter = { fullName: string; code: string | null; role: UserRole }
+
+function reporterLabel(reporter: Reporter) {
+  return `${reporter.fullName}${reporter.code ? ` (${reporter.code})` : ''} · ${userRoleLabel(reporter.role)}`
+}
 
 const fieldClass =
   'w-full rounded-lg border border-input bg-white px-3 py-2.5 text-sm outline-none transition-shadow placeholder:text-muted-foreground focus:border-brand focus:ring-2 focus:ring-brand/20'
@@ -38,11 +48,13 @@ const MAX_PHOTO_MB = 4
 export function ReportFormModal({
   open,
   initial,
+  reporter,
   onClose,
   onSubmit,
 }: {
   open: boolean
   initial?: TbLookDetail | null
+  reporter: Reporter
   onClose: () => void
   onSubmit: (input: NewItemInput) => void | Promise<void>
 }) {
@@ -53,24 +65,35 @@ export function ReportFormModal({
       onClose={onClose}
       title={editing ? `แก้ไขรายการ #${formatRef(editing.LD_ID)}` : 'แจ้งของหาย / เก็บของได้'}
     >
-      {open && <ReportForm key={editing?.LD_ID ?? 'new'} editing={editing} onClose={onClose} onSubmit={onSubmit} />}
+      {open && (
+        <ReportForm
+          key={editing?.LD_ID ?? 'new'}
+          editing={editing}
+          reporter={reporter}
+          onClose={onClose}
+          onSubmit={onSubmit}
+        />
+      )}
     </Modal>
   )
 }
 
 function ReportForm({
   editing,
+  reporter,
   onClose,
   onSubmit,
 }: {
   editing: TbLookDetail | null
+  reporter: Reporter
   onClose: () => void
   onSubmit: (input: NewItemInput) => void | Promise<void>
 }) {
   const [lookType, setLookType] = useState<LookTypeId>(editing?.LT_ID ?? 2)
+  const [category, setCategory] = useState<CategoryId | ''>(editing?.LD_CatID ?? '')
   const [name, setName] = useState(editing?.LD_Name ?? '')
   const [note, setNote] = useState(editing?.LD_Note ?? '')
-  const [errors, setErrors] = useState<{ name?: string; note?: string }>({})
+  const [errors, setErrors] = useState<{ name?: string; note?: string; category?: string }>({})
   const [draft, setDraft] = useState<NewItemInput | null>(null)
 
   // รูปภาพ: เก็บไฟล์ที่เลือกไว้ก่อน แล้วอัปโหลดขึ้น Supabase Storage ตอนกดยืนยัน
@@ -125,7 +148,8 @@ function ReportForm({
     e.preventDefault()
     const trimmedName = name.trim()
     const trimmedNote = note.trim()
-    const next: { name?: string; note?: string } = {}
+    const next: { name?: string; note?: string; category?: string } = {}
+    if (category === '') next.category = 'กรุณาเลือกหมวดหมู่สิ่งของ'
     if (trimmedName.length < MIN_NAME) next.name = `กรุณากรอกชื่อสิ่งของอย่างน้อย ${MIN_NAME} ตัวอักษร`
     if (trimmedNote.length < MIN_NOTE) {
       next.note = `กรุณากรอกรายละเอียดอย่างน้อย ${MIN_NOTE} ตัวอักษร และระบุสถานที่ที่หาย/พบ`
@@ -134,6 +158,7 @@ function ReportForm({
     if (Object.keys(next).length > 0) return
     setDraft({
       LT_ID: lookType,
+      LD_CatID: category || DEFAULT_CATEGORY_ID,
       LD_Name: trimmedName.slice(0, MAX_NAME),
       LD_Note: trimmedNote.slice(0, MAX_NOTE),
     })
@@ -161,6 +186,7 @@ function ReportForm({
       <ConfirmSummary
         draft={draft}
         editing={editing}
+        reporter={reporter}
         photo={photoPreview}
         uploading={uploading}
         photoError={photoError}
@@ -202,6 +228,28 @@ function ReportForm({
           </div>
         </fieldset>
       )}
+
+      <Field label="หมวดหมู่สิ่งของ" htmlFor="LD_CatID" required error={errors.category}>
+        <select
+          id="LD_CatID"
+          name="LD_CatID"
+          value={category}
+          onChange={(e) => setCategory(e.target.value === '' ? '' : (Number(e.target.value) as CategoryId))}
+          aria-invalid={errors.category ? true : undefined}
+          aria-describedby={errors.category ? 'LD_CatID_error' : undefined}
+          className={cn(
+            fieldClass,
+            errors.category && 'border-status-lost focus:border-status-lost focus:ring-status-lost/20',
+          )}
+        >
+          <option value="">-- เลือกหมวดหมู่ --</option>
+          {CATEGORIES.map((c) => (
+            <option key={c.LC_ID} value={c.LC_ID}>
+              {c.LC_Name}
+            </option>
+          ))}
+        </select>
+      </Field>
 
       <Field label="ชื่อสิ่งของ" htmlFor="LD_Name" required error={errors.name}>
         <input
@@ -285,8 +333,7 @@ function ReportForm({
       <p className="flex items-start gap-2 rounded-lg bg-muted/60 p-3 text-sm text-foreground/80">
         <UserCheck className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden="true" />
         <span>
-          แจ้งในนาม <strong className="font-semibold">{CURRENT_USER.FullName}</strong> ({CURRENT_USER.Code}) ·{' '}
-          {USER_TYPES[CURRENT_USER.type]}
+          แจ้งในนาม <strong className="font-semibold">{reporterLabel(reporter)}</strong>
         </span>
       </p>
 
@@ -325,6 +372,7 @@ function ReportForm({
 function ConfirmSummary({
   draft,
   editing,
+  reporter,
   photo,
   uploading,
   photoError,
@@ -333,6 +381,7 @@ function ConfirmSummary({
 }: {
   draft: NewItemInput
   editing: TbLookDetail | null
+  reporter: Reporter
   photo: string | null
   uploading: boolean
   photoError: string | null
@@ -348,12 +397,10 @@ function ConfirmSummary({
 
       <dl className="flex flex-col gap-3 rounded-xl bg-muted/60 p-4 text-sm">
         <SummaryRow label="ประเภทการแจ้ง" value={lookTypeName(draft.LT_ID)} />
+        <SummaryRow label="หมวดหมู่สิ่งของ" value={categoryName(draft.LD_CatID)} />
         <SummaryRow label="ชื่อสิ่งของ" value={draft.LD_Name} />
         <SummaryRow label="รายละเอียด / สถานที่" value={draft.LD_Note} />
-        <SummaryRow
-          label="ผู้แจ้ง"
-          value={`${CURRENT_USER.FullName} (${CURRENT_USER.Code}) · ${USER_TYPES[CURRENT_USER.type]}`}
-        />
+        <SummaryRow label="ผู้แจ้ง" value={reporterLabel(reporter)} />
         <div className="flex flex-col gap-1.5">
           <dt className="text-xs text-muted-foreground">รูปภาพ</dt>
           <dd>

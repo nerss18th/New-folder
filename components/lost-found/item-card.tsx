@@ -1,7 +1,7 @@
-import { CalendarDays, Link2, User } from 'lucide-react'
+import { CalendarDays } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { formatRef, formatThaiDate, getUser, lookTypeName, type TbLookDetail } from '@/lib/lost-found'
-import { StatusBadge } from './status-badge'
+import { formatRef, formatThaiDate, lookTypeName, type TbLookDetail } from '@/lib/lost-found'
+import { CategoryBadge, StatusBadge } from './status-badge'
 import { ItemThumb } from './item-thumb'
 
 export function ItemCard({ item, onSelect }: { item: TbLookDetail; onSelect: (item: TbLookDetail) => void }) {
@@ -24,24 +24,16 @@ export function ItemCard({ item, onSelect }: { item: TbLookDetail; onSelect: (it
           {lookTypeName(item.LT_ID)}
         </span>
       </div>
-      <div className="flex flex-1 flex-col gap-3 p-4">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-1 flex-col gap-2.5 p-4">
+        <div className="flex flex-wrap items-center gap-1.5">
           <StatusBadge item={item} />
-          {item.LD_GroupID !== null && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-1 text-xs text-muted-foreground">
-              <Link2 className="size-3.5" aria-hidden="true" />
-              กลุ่ม {item.LD_GroupID}
-            </span>
-          )}
+          <CategoryBadge item={item} />
         </div>
         <h3 className="leading-snug font-semibold text-pretty text-foreground group-hover:text-brand">{item.LD_Name}</h3>
-        <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+        <p className="line-clamp-2 text-sm text-muted-foreground">{item.LD_Note}</p>
+        <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
-            <User className="size-4" aria-hidden="true" />
-            {getUser(item.LD_CreateBy)?.FullName ?? '-'}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <CalendarDays className="size-4" aria-hidden="true" />
+            <CalendarDays className="size-3.5" aria-hidden="true" />
             {formatThaiDate(item.LD_CreateDate)}
           </span>
         </div>

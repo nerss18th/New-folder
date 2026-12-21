@@ -18,7 +18,7 @@ import {
   type UserTypeId,
 } from '@/lib/lost-found'
 import { Modal } from './modal'
-import { StatusBadge } from './status-badge'
+import { CategoryBadge, StatusBadge } from './status-badge'
 import { ItemThumb } from './item-thumb'
 
 export function ItemDetailModal({
@@ -50,6 +50,7 @@ export function ItemDetailModal({
 
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge item={item} />
+            <CategoryBadge item={item} />
             <span className="rounded-full bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand">
               รหัสอ้างอิง <span className="font-mono">#{formatRef(item.LD_ID)}</span>
             </span>

@@ -1,10 +1,24 @@
 export type LookTypeId = 1 | 2
 export type LookStepId = 1 | 2 | 3 | 4 | 5
 export type UserTypeId = 1 | 2
+export type CategoryId = 1 | 2 | 3 | 4 | 5 | 6 | 7
 
 export type TbLookType = { LT_ID: LookTypeId; LT_Name: string }
 export type TbLookStep = { LS_ID: LookStepId; LS_Name: string }
+export type TbLookCategory = { LC_ID: CategoryId; LC_Name: string }
 export type TbUser = { ID: number; Code: string; FullName: string }
+
+/** บทบาทผู้ใช้ในระบบ (มาจากตาราง public.profiles) */
+export type UserRole = 'student' | 'staff'
+
+/** โปรไฟล์ผู้ใช้ผูกกับ Supabase Auth (auth.users.id) — ตาราง public.profiles */
+export type Profile = {
+  id: string
+  full_name: string
+  student_code: string | null
+  role: UserRole
+  created_at?: string
+}
 
 export type TbLookDetail = {
   LD_ID: number
@@ -13,7 +27,10 @@ export type TbLookDetail = {
   LD_Name: string
   LD_Note: string
   LD_CreateType: UserTypeId
-  LD_CreateBy: number
+  /** รหัสผู้แจ้งแบบเดิม (mock) — รายการที่สร้างโดยผู้ใช้จริงจะเป็น null */
+  LD_CreateBy: number | null
+  /** ผูกผู้สร้างรายการกับ auth.users(id) — คอลัมน์ user_id ใช้ตรวจความเป็นเจ้าของ */
+  user_id: string | null
   LD_CreateDate: string
   LD_CheckBy: number | null
   LD_CheckDate: string | null
@@ -22,6 +39,8 @@ export type TbLookDetail = {
   LD_TakeDate: string | null
   LD_Photo: string | null
   LD_GroupID: number | null
+  /** หมวดหมู่สิ่งของ (คอลัมน์ใหม่) — รายการเก่าที่ไม่มีค่าจะถูกจับหมวดเบื้องต้นให้ หรือแสดงเป็น "อื่น ๆ" */
+  LD_CatID: CategoryId | null
 }
 
 export type HandoverInput = {
@@ -43,6 +62,46 @@ export const LOOK_STEPS: TbLookStep[] = [
   { LS_ID: 5, LS_Name: 'ปิดรายการ / ส่งมอบคืน / ยกเลิก' },
 ]
 
+export const CATEGORIES: TbLookCategory[] = [
+  { LC_ID: 1, LC_Name: 'อุปกรณ์อิเล็กทรอนิกส์' },
+  { LC_ID: 2, LC_Name: 'เอกสาร / บัตร' },
+  { LC_ID: 3, LC_Name: 'กุญแจ / คีย์การ์ด' },
+  { LC_ID: 4, LC_Name: 'กระเป๋า / กระเป๋าสตางค์' },
+  { LC_ID: 5, LC_Name: 'ของใช้ส่วนตัว / เครื่องประดับ' },
+  { LC_ID: 6, LC_Name: 'เสื้อผ้า / รองเท้า' },
+  { LC_ID: 7, LC_Name: 'อื่น ๆ' },
+]
+
+/** หมวดหมู่เริ่มต้นเมื่อระบุไม่ได้ */
+export const DEFAULT_CATEGORY_ID: CategoryId = 7
+
+export function categoryName(id: CategoryId | null | undefined) {
+  if (!id) return CATEGORIES[CATEGORIES.length - 1].LC_Name
+  return CATEGORIES.find((c) => c.LC_ID === id)?.LC_Name ?? CATEGORIES[CATEGORIES.length - 1].LC_Name
+}
+
+/** จับหมวดหมู่เบื้องต้นจากชื่อสิ่งของ (ใช้กับรายการเก่าที่ไม่มีหมวดหมู่) */
+export function guessCategory(name: string): CategoryId {
+  const n = name.toLowerCase()
+  const rules: [CategoryId, string[]][] = [
+    [1, ['iphone', 'ipad', 'airpod', 'หูฟัง', 'มือถือ', 'โทรศัพท์', 'คอม', 'โน้ตบุ๊ก', 'notebook', 'laptop', 'แท็บเล็ต', 'การ์ดเสียง', 'ชาร์จ', 'พาวเวอร์แบงก์', 'เมาส์', 'คีย์บอร์ด', 'กล้อง', 'apple', 'samsung', 'หูฟังบลูทูธ']],
+    [2, ['บัตร', 'เอกสาร', 'ใบ', 'ปริญญา', 'สมุด', 'พาสปอร์ต', 'บัตรประชาชน', 'บัตรนักศึกษา', 'ใบรับรอง']],
+    [3, ['กุญแจ', 'คีย์การ์ด', 'รีโมท', 'keycard', 'remote']],
+    [4, ['กระเป๋า', 'เป้', 'สตางค์', 'bag', 'wallet', 'pouch']],
+    [5, ['แว่น', 'นาฬิกา', 'เครื่องประดับ', 'แหวน', 'สร้อย', 'กำไล', 'ต่างหู', 'ปากกา', 'ร่ม', 'กระบอกน้ำ', 'ขวดน้ำ']],
+    [6, ['เสื้อ', 'กางเกง', 'รองเท้า', 'หมวก', 'ถุงเท้า', 'ผ้าพันคอ', 'เสื้อกันหนาว']],
+  ]
+  for (const [id, keywords] of rules) {
+    if (keywords.some((k) => n.includes(k))) return id
+  }
+  return DEFAULT_CATEGORY_ID
+}
+
+/** หมวดหมู่ที่ใช้แสดงจริง: ใช้ค่าที่บันทึกไว้ ถ้าไม่มีให้จับหมวดเบื้องต้นจากชื่อ */
+export function categoryOf(item: TbLookDetail): CategoryId {
+  return item.LD_CatID ?? guessCategory(item.LD_Name)
+}
+
 export const USER_TYPES: Record<UserTypeId, string> = {
   1: 'นักศึกษา',
   2: 'บุคลากร',
@@ -59,8 +118,17 @@ export const USERS: TbUser[] = [
   { ID: 8, Code: '6505003344', FullName: 'อรอุมา คำแก้ว' },
 ]
 
-export const CURRENT_USER: TbUser & { type: UserTypeId } = { ...USERS[0], type: 1 }
 export const CURRENT_STAFF: TbUser = USERS[6]
+
+/** ป้ายชื่อบทบาทผู้ใช้ (ไทย) */
+export function userRoleLabel(role: UserRole) {
+  return role === 'staff' ? 'เจ้าหน้าที่ประชาสัมพันธ์' : 'นักศึกษา'
+}
+
+/** แปลงบทบาทผู้ใช้เป็นประเภทผู้สร้าง (LD_CreateType) */
+export function createTypeOf(role: UserRole): UserTypeId {
+  return role === 'staff' ? 2 : 1
+}
 
 export function getUser(id: number | null | undefined) {
   return USERS.find((u) => u.ID === id)
@@ -98,7 +166,7 @@ export const STEP_META: Record<LookStepId, { className: string; dotClassName: st
 
 export const INFO_DESK = 'เคาน์เตอร์ประชาสัมพันธ์ ชั้น 1 อาคารอำนวยการ'
 
-export const MOCK_ITEMS: TbLookDetail[] = [
+const MOCK_ITEMS_RAW: Omit<TbLookDetail, 'user_id'>[] = [
   {
     LD_ID: 1,
     LT_ID: 1,
@@ -115,6 +183,7 @@ export const MOCK_ITEMS: TbLookDetail[] = [
     LD_TakeDate: null,
     LD_Photo: '/items/wallet.png',
     LD_GroupID: null,
+    LD_CatID: 4,
   },
   {
     LD_ID: 2,
@@ -132,6 +201,7 @@ export const MOCK_ITEMS: TbLookDetail[] = [
     LD_TakeDate: null,
     LD_Photo: '/items/airpods.png',
     LD_GroupID: null,
+    LD_CatID: 1,
   },
   {
     LD_ID: 3,
@@ -149,6 +219,7 @@ export const MOCK_ITEMS: TbLookDetail[] = [
     LD_TakeDate: null,
     LD_Photo: '/items/car-key.png',
     LD_GroupID: 1,
+    LD_CatID: 3,
   },
   {
     LD_ID: 4,
@@ -166,6 +237,7 @@ export const MOCK_ITEMS: TbLookDetail[] = [
     LD_TakeDate: null,
     LD_Photo: '/items/ipad.png',
     LD_GroupID: 2,
+    LD_CatID: 1,
   },
   {
     LD_ID: 5,
@@ -183,6 +255,7 @@ export const MOCK_ITEMS: TbLookDetail[] = [
     LD_TakeDate: null,
     LD_Photo: '/items/glasses.png',
     LD_GroupID: null,
+    LD_CatID: 5,
   },
   {
     LD_ID: 6,
@@ -200,6 +273,7 @@ export const MOCK_ITEMS: TbLookDetail[] = [
     LD_TakeDate: '2026-12-07T11:10:00',
     LD_Photo: '/items/bottle.png',
     LD_GroupID: null,
+    LD_CatID: 7,
   },
   {
     LD_ID: 7,
@@ -217,6 +291,7 @@ export const MOCK_ITEMS: TbLookDetail[] = [
     LD_TakeDate: null,
     LD_Photo: null,
     LD_GroupID: 1,
+    LD_CatID: 3,
   },
   {
     LD_ID: 8,
@@ -234,6 +309,7 @@ export const MOCK_ITEMS: TbLookDetail[] = [
     LD_TakeDate: null,
     LD_Photo: null,
     LD_GroupID: 2,
+    LD_CatID: 1,
   },
   {
     LD_ID: 9,
@@ -251,6 +327,7 @@ export const MOCK_ITEMS: TbLookDetail[] = [
     LD_TakeDate: null,
     LD_Photo: '/items/airpods.png',
     LD_GroupID: null,
+    LD_CatID: 1,
   },
   {
     LD_ID: 10,
@@ -268,6 +345,7 @@ export const MOCK_ITEMS: TbLookDetail[] = [
     LD_TakeDate: null,
     LD_Photo: '/items/car-key.png',
     LD_GroupID: null,
+    LD_CatID: 3,
   },
   {
     LD_ID: 11,
@@ -285,8 +363,12 @@ export const MOCK_ITEMS: TbLookDetail[] = [
     LD_TakeDate: null,
     LD_Photo: null,
     LD_GroupID: null,
+    LD_CatID: 3,
   },
 ]
+
+/** ข้อมูลตัวอย่างสำหรับโหมดสาธิต — รายการ mock ไม่ผูกกับผู้ใช้จริง (user_id = null) */
+export const MOCK_ITEMS: TbLookDetail[] = MOCK_ITEMS_RAW.map((item) => ({ ...item, user_id: null }))
 
 export function formatRef(id: number) {
   return `NCU-${String(id).padStart(3, '0')}`
@@ -328,14 +410,14 @@ export function isVisibleToPublic(item: TbLookDetail) {
   return !isPendingApproval(item)
 }
 
-/** รายการที่แจ้งโดยผู้ใช้ปัจจุบัน (ใช้แสดงส่วน "รายการของฉัน" และปุ่มแก้ไข/ยกเลิก) */
-export function isOwnItem(item: TbLookDetail) {
-  return item.LD_CreateBy === CURRENT_USER.ID
+/** รายการที่แจ้งโดยผู้ใช้ปัจจุบัน (ผูกด้วย user_id) — ใช้แสดงส่วน "รายการของฉัน" และปุ่มแก้ไข/ยกเลิก */
+export function isOwnItem(item: TbLookDetail, userId: string | null | undefined) {
+  return !!userId && item.user_id === userId
 }
 
 /** เจ้าของแก้ไข/ยกเลิกรายการเองได้เฉพาะตอนที่ยัง "รออนุมัติขึ้นบอร์ด" เท่านั้น */
-export function canOwnerManage(item: TbLookDetail) {
-  return isOwnItem(item) && isPendingApproval(item)
+export function canOwnerManage(item: TbLookDetail, userId: string | null | undefined) {
+  return isOwnItem(item, userId) && isPendingApproval(item)
 }
 
 /** เหตุผลสำเร็จรูปในกล่องยืนยัน "ไม่อนุมัติ" ของเจ้าหน้าที่ประชาสัมพันธ์ */

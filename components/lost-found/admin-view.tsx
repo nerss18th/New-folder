@@ -63,11 +63,17 @@ export function AdminView({
         </dl>
       </section>
 
-      <section aria-labelledby="approve-heading" className="flex flex-col gap-3">
-        <h2 id="approve-heading" className="flex items-center gap-2 text-lg font-semibold">
-          <ShieldCheck className="size-5 text-status-pending" aria-hidden="true" />
+      <section
+        aria-labelledby="approve-heading"
+        className={cn(
+          'flex flex-col gap-3',
+          pendingPosts.length > 0 && 'rounded-2xl border-2 border-status-pending/40 bg-status-pending/5 p-4',
+        )}
+      >
+        <h2 id="approve-heading" className="flex items-center gap-2 text-xl font-bold text-orange-700">
+          <ShieldCheck className="size-6 text-status-pending" aria-hidden="true" />
           รออนุมัติขึ้นบอร์ด
-          <span className="rounded-full bg-status-pending px-2 py-0.5 text-xs font-semibold text-white">
+          <span className="inline-flex min-w-7 items-center justify-center rounded-full bg-status-pending px-2.5 py-0.5 text-base font-bold text-white tabular-nums">
             {pendingPosts.length}
           </span>
         </h2>
@@ -106,11 +112,17 @@ export function AdminView({
         )}
       </section>
 
-      <section aria-labelledby="ready-heading" className="flex flex-col gap-3">
-        <h2 id="ready-heading" className="flex items-center gap-2 text-lg font-semibold">
-          <Inbox className="size-5 text-status-verified" aria-hidden="true" />
+      <section
+        aria-labelledby="ready-heading"
+        className={cn(
+          'flex flex-col gap-3',
+          readyToReturn.length > 0 && 'rounded-2xl border-2 border-status-verified/40 bg-status-verified/5 p-4',
+        )}
+      >
+        <h2 id="ready-heading" className="flex items-center gap-2 text-xl font-bold text-emerald-700">
+          <Inbox className="size-6 text-status-verified" aria-hidden="true" />
           รอส่งมอบคืน (ยืนยันรับคืนแล้ว)
-          <span className="rounded-full bg-status-verified px-2 py-0.5 text-xs font-semibold text-white">
+          <span className="inline-flex min-w-7 items-center justify-center rounded-full bg-status-verified px-2.5 py-0.5 text-base font-bold text-white tabular-nums">
             {readyToReturn.length}
           </span>
         </h2>

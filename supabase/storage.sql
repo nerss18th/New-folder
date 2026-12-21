@@ -9,22 +9,23 @@ insert into storage.buckets (id, name, public)
 values ('lost-items', 'lost-items', true)
 on conflict (id) do update set public = true;
 
--- 2) เปิดสิทธิ์ให้ฝั่ง client (anon key) อัปโหลดและอ่านรูปได้
---    หมายเหตุ: ระบบนี้ยังไม่มีระบบ login จึงใช้ anon key ในการอัปโหลด
+-- 2) เปิดสิทธิ์ให้ฝั่ง client อัปโหลดและอ่านรูปได้
+--    ต้องครอบทั้ง anon และ authenticated เพราะเมื่อผู้ใช้ล็อกอินแล้ว role จะเปลี่ยนเป็น
+--    authenticated (ไม่ใช่ anon) หากไม่เพิ่ม authenticated การอัปโหลดรูปจะถูก RLS บล็อก
 drop policy if exists "lost-items anon read" on storage.objects;
 create policy "lost-items anon read"
   on storage.objects for select
-  to anon
+  to anon, authenticated
   using (bucket_id = 'lost-items');
 
 drop policy if exists "lost-items anon insert" on storage.objects;
 create policy "lost-items anon insert"
   on storage.objects for insert
-  to anon
+  to anon, authenticated
   with check (bucket_id = 'lost-items');
 
 drop policy if exists "lost-items anon update" on storage.objects;
 create policy "lost-items anon update"
   on storage.objects for update
-  to anon
+  to anon, authenticated
   using (bucket_id = 'lost-items');
