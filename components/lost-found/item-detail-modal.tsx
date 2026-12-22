@@ -16,6 +16,7 @@ import {
   USER_TYPES,
   type TbLookDetail,
   type UserTypeId,
+  type ViewerRole,
 } from '@/lib/lost-found'
 import { Modal } from './modal'
 import { CategoryBadge, StatusBadge } from './status-badge'
@@ -39,11 +40,11 @@ export function ItemDetailModal({
   onApprove?: (id: number) => void
   onReject?: (item: TbLookDetail) => void
   /**
-   * มุมมองผู้ใช้ปัจจุบัน — ปุ่ม "จับคู่จริง" และปุ่มตัดสินใจใช้ได้เฉพาะเจ้าหน้าที่ประชาสัมพันธ์
+   * มุมมองผู้ใช้ปัจจุบัน — ปุ่ม "ยืนยันจับคู่" และปุ่มตัดสินใจใช้ได้เฉพาะ admin
    */
-  viewerRole?: 'public' | 'admin' | 'staff' | 'student'
+  viewerRole?: ViewerRole
 }) {
-  const isAdminOrStaff = viewerRole === 'admin' || viewerRole === 'staff'
+  const isAdmin = viewerRole === 'admin'
   return (
     <Modal open={item !== null} onClose={onClose} title={item?.LD_Name ?? 'รายละเอียดสิ่งของ'}>
       {item && (
@@ -82,7 +83,7 @@ export function ItemDetailModal({
             )}
           </dl>
 
-          <GroupSection item={item} items={items} onMatch={onMatch} onConfirm={onConfirm} canMatch={isAdminOrStaff} />
+          <GroupSection item={item} items={items} onMatch={onMatch} onConfirm={onConfirm} canMatch={isAdmin} />
 
           {item.LS_ID === 5 ? (
             <p className="rounded-xl border border-status-claimed/30 bg-status-claimed/5 p-4 text-sm text-slate-600">
@@ -106,7 +107,7 @@ export function ItemDetailModal({
             </section>
           )}
 
-          {isAdminOrStaff && isPendingApproval(item) && (
+          {isAdmin && isPendingApproval(item) && (
             <section className="flex flex-col gap-3 rounded-xl border border-status-pending/40 bg-status-pending/5 p-4">
               <h3 className="flex items-center gap-2 font-semibold text-orange-700">
                 <ShieldCheck className="size-5" aria-hidden="true" />
@@ -209,7 +210,7 @@ function GroupSection({
             </h3>
             <p className="text-sm text-foreground/80">
               ชื่อสิ่งของสอดคล้องกันแต่สถานที่ต่างกัน (หรือระบุสถานที่ไม่ได้ชัดเจน) ระบบจึงยังไม่จับคู่อัตโนมัติ
-              สถานะของรายการไม่เปลี่ยนแปลง กรุณาตรวจสอบก่อนกดจับคู่จริง
+              สถานะของรายการไม่เปลี่ยนแปลง กรุณาตรวจสอบก่อนกดยืนยันจับคู่
             </p>
             <ul className="flex flex-col gap-2">
               {similar.map((c) => (
@@ -231,7 +232,7 @@ function GroupSection({
                       className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-hover"
                     >
                       <Link2 className="size-4" aria-hidden="true" />
-                      จับคู่จริง
+                      ยืนยันจับคู่
                     </button>
                   ) : (
                     <p className="flex shrink-0 items-start gap-1.5 rounded-lg bg-brand-soft px-3 py-2 text-xs text-brand sm:max-w-56">

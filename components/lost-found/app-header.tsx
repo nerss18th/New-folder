@@ -23,7 +23,7 @@ export function AppHeader({
   onLogout: () => void
   onReset: () => void
 }) {
-  const isStaff = viewer?.role === 'staff'
+  const isAdmin = viewer?.role === 'admin'
 
   return (
     <header className="sticky top-0 z-30 bg-brand text-white shadow-md">
@@ -42,7 +42,7 @@ export function AppHeader({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {isStaff && (
+          {isAdmin && (
             <div role="tablist" aria-label="สลับมุมมองผู้ใช้งาน" className="flex rounded-lg bg-white/10 p-1">
               <ViewTab active={role === 'public'} onClick={() => onRoleChange('public')} icon={Users}>
                 กระดานข่าว
@@ -50,7 +50,7 @@ export function AppHeader({
               <ViewTab active={role === 'admin'} onClick={() => onRoleChange('admin')} icon={ShieldCheck}>
                 จุดประชาสัมพันธ์
                 {pendingCount > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 flex min-w-5 items-center justify-center rounded-full bg-status-pending px-1.5 text-xs leading-5 font-bold text-white ring-2 ring-brand">
+                  <span className="ml-2 inline-flex min-w-5 items-center justify-center rounded-full bg-status-pending px-2 py-0.5 text-xs leading-5 font-bold text-white">
                     {pendingCount}
                     <span className="sr-only"> รายการที่รอดำเนินการ</span>
                   </span>
@@ -59,7 +59,7 @@ export function AppHeader({
             </div>
           )}
 
-          {isStaff && <ResetButton onReset={onReset} />}
+          {isAdmin && <ResetButton onReset={onReset} />}
 
           {viewer ? (
             <div className="flex items-center gap-2 rounded-lg bg-white/10 py-1.5 pr-1.5 pl-3">

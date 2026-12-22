@@ -14,6 +14,7 @@ import {
   type CategoryId,
   type LookTypeId,
   type TbLookDetail,
+  type ViewerRole,
 } from '@/lib/lost-found'
 import { ItemCard } from './item-card'
 import { ItemDetailModal } from './item-detail-modal'
@@ -36,9 +37,9 @@ export function PublicView({
   currentUserId: string | null
   /**
    * มุมมองผู้ใช้ปัจจุบัน — ส่งต่อให้ ItemDetailModal เพื่อควบคุมการแสดงปุ่มเจ้าหน้าที่
-   * เมื่อเจ้าหน้าที่ประชาสัมพันธ์ (staff) ล็อกอินอยู่ ต้องได้ค่า 'staff' เสมอ ไม่ใช่ 'public'/'student'
+   * เมื่อเจ้าหน้าที่ประชาสัมพันธ์ (personnel) ล็อกอินอยู่ ต้องได้ค่า 'personnel' เสมอ ไม่ใช่ 'public'/'student'
    */
-  viewerRole?: 'public' | 'admin' | 'staff' | 'student'
+  viewerRole?: ViewerRole
   onReport: () => void
   onMatch: (id: number, otherId: number) => void
   onConfirm: (id: number) => void

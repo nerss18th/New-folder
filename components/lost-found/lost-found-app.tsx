@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, Loader2, MapPin, RotateCw } from 'lucide-react'
 import { useItemsStore, type NewItemInput } from '@/hooks/use-items-store'
 import { useAuth } from '@/hooks/use-auth'
-import { formatRef, getUser, INFO_DESK, isPendingApproval, type HandoverInput, type TbLookDetail } from '@/lib/lost-found'
+import { formatRef, getUser, INFO_DESK, isPendingApproval, type HandoverInput, type TbLookDetail, type UserRole } from '@/lib/lost-found'
 import { HandoverModal } from './handover-modal'
 import { AppHeader, type Role, type Viewer } from './app-header'
 import { AuthModal } from './auth-modal'
@@ -15,7 +15,7 @@ import { Toast, type ToastMessage } from './toast'
 
 export function LostFoundApp() {
   const { profile, loading: authLoading, signIn, signUp, signOut } = useAuth()
-  const isStaff = profile?.role === 'staff'
+  const isAdmin = profile?.role === 'admin'
 
   const {
     items,
@@ -31,9 +31,9 @@ export function LostFoundApp() {
     cancelItem,
     resetItems,
     reload,
-  } = useItemsStore(isStaff)
+  } = useItemsStore(isAdmin)
 
-  const [role, setRole] = useState<Role>(isStaff ? 'admin' : 'public')
+  const [role, setRole] = useState<Role>(isAdmin ? 'admin' : 'public')
   const [authOpen, setAuthOpen] = useState(false)
   const [handoverItem, setHandoverItem] = useState<TbLookDetail | null>(null)
   const [reportOpen, setReportOpen] = useState(false)
@@ -45,16 +45,16 @@ export function LostFoundApp() {
   }, [])
   const dismissToast = useCallback(() => setToast(null), [])
 
-  // ผู้ใช้ที่ไม่ใช่เจ้าหน้าที่ต้องอยู่มุมมองกระดานข่าวเสมอ
+  // ผู้ใช้ที่ไม่ใช่แอดมินต้องอยู่มุมมองกระดานข่าวเสมอ
   useEffect(() => {
-    if (!isStaff && role !== 'public') setRole('public')
-  }, [isStaff, role])
+    if (!isAdmin && role !== 'public') setRole('public')
+  }, [isAdmin, role])
 
-  // เจ้าหน้าที่ประชาสัมพันธ์เข้าสู่ระบบ → เริ่มที่มุมมองจุดประชาสัมพันธ์ (admin) ทันที
+  // แอดมินเข้าสู่ระบบ → เริ่มที่มุมมองจุดประชาสัมพันธ์ (admin) ทันที
   // หลังจากนั้นสลับมุมมองกระดานข่าว/จุดประชาสัมพันธ์ได้จากแท็บด้านบนตามปกติ
   useEffect(() => {
-    if (isStaff) setRole('admin')
-  }, [isStaff])
+    if (isAdmin) setRole('admin')
+  }, [isAdmin])
 
   const viewer: Viewer | null = profile ? { fullName: profile.full_name, role: profile.role } : null
   const reporter: Reporter = profile
@@ -81,10 +81,10 @@ export function LostFoundApp() {
     notify('ออกจากระบบแล้ว', 'info')
   }
 
-  // เฉพาะเจ้าหน้าที่ประชาสัมพันธ์เท่านั้นที่จัดการเคสในจุดประชาสัมพันธ์ได้
-  function guardStaff(): boolean {
-    if (isStaff) return true
-    notify('เฉพาะเจ้าหน้าที่ประชาสัมพันธ์เท่านั้นที่ดำเนินการส่วนนี้ได้', 'info')
+  // เฉพาะแอดมินเท่านั้นที่จัดการเคสในจุดประชาสัมพันธ์ได้
+  function guardAdmin(): boolean {
+    if (isAdmin) return true
+    notify('เฉพาะผู้ดูแลระบบ (admin) เท่านั้นที่ดำเนินการส่วนนี้ได้', 'info')
     return false
   }
 
@@ -116,7 +116,7 @@ export function LostFoundApp() {
   }
 
   async function handleApprove(id: number) {
-    if (!guardStaff()) return
+    if (!guardAdmin()) return
     const matches = await approveItem(id)
     notify(
       matches > 0
@@ -126,8 +126,9 @@ export function LostFoundApp() {
   }
 
   async function handleReject(id: number, reason: string) {
-    if (!guardStaff()) return
-    await cancelItem(id)
+    if (!guardAdmin()) return
+    const verifiedBy = profile?.student_code ?? 'STAFF001'
+    await cancelItem(id, verifiedBy)
     notify(`ไม่อนุมัติโพสต์ #${formatRef(id)} · เหตุผล: ${reason}`, 'info')
   }
 
@@ -142,32 +143,34 @@ export function LostFoundApp() {
   }
 
   async function handleMatch(id: number, otherId: number) {
-    if (!guardStaff()) return
+    if (!guardAdmin()) return
     const groupId = await matchItems(id, otherId)
     notify(`จับคู่ #${formatRef(id)} กับ #${formatRef(otherId)} แล้ว (กลุ่ม ${groupId}) · นัดหมายรับคืน`)
   }
 
   async function handleConfirm(id: number) {
-    if (!guardStaff()) return
+    if (!guardAdmin()) return
     await confirmReturn(id)
     notify(`ยืนยันรับคืน #${formatRef(id)} แล้ว กรุณาติดต่อรับของที่จุดประชาสัมพันธ์`)
   }
 
   async function handleHandover(id: number, handover: HandoverInput) {
-    if (!guardStaff()) return
-    await recordHandover(id, handover)
+    if (!guardAdmin()) return
+    const verifiedBy = profile?.student_code ?? 'STAFF001'
+    await recordHandover(id, handover, verifiedBy)
     setHandoverItem(null)
     notify(`บันทึกการส่งมอบ #${formatRef(id)} คืนให้ ${getUser(handover.LD_TakeBy)?.FullName ?? ''} เรียบร้อย`)
   }
 
   async function handleCancel(id: number) {
-    if (!guardStaff()) return
-    await cancelItem(id)
+    if (!guardAdmin()) return
+    const verifiedBy = profile?.student_code ?? 'STAFF001'
+    await cancelItem(id, verifiedBy)
     notify(`ยกเลิกและปิดรายการ #${formatRef(id)} แล้ว`, 'info')
   }
 
   async function handleReset() {
-    if (!guardStaff()) return
+    if (!guardAdmin()) return
     if (!window.confirm('ต้องการรีเซ็ตข้อมูลกลับเป็นข้อมูลตัวอย่างใช่หรือไม่?')) return
     try {
       await resetItems()
@@ -215,7 +218,7 @@ export function LostFoundApp() {
               ลองใหม่
             </button>
           </div>
-        ) : isStaff && role === 'admin' ? (
+        ) : isAdmin && role === 'admin' ? (
           <AdminView
             items={items}
             onApprove={handleApprove}
@@ -267,6 +270,7 @@ export function LostFoundApp() {
         items={items}
         onClose={() => setHandoverItem(null)}
         onSubmit={handleHandover}
+        viewerRole={profile?.role ?? 'public'}
       />
       <Toast toast={toast} onDismiss={dismissToast} />
     </div>

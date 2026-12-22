@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
-import { Handshake } from 'lucide-react'
+import { Handshake, Info, AlertCircle } from 'lucide-react'
 import {
   findUserByCode,
   formatRef,
@@ -12,6 +12,7 @@ import {
   type HandoverInput,
   type TbLookDetail,
   type UserTypeId,
+  type ViewerRole,
 } from '@/lib/lost-found'
 import { Modal } from './modal'
 
@@ -23,15 +24,18 @@ export function HandoverModal({
   items,
   onClose,
   onSubmit,
+  viewerRole = 'public',
 }: {
   item: TbLookDetail | null
   items: TbLookDetail[]
   onClose: () => void
   onSubmit: (id: number, handover: HandoverInput) => void
+  viewerRole?: ViewerRole
 }) {
+  const isAdmin = viewerRole === 'admin'
   return (
     <Modal open={item !== null} onClose={onClose} title="บันทึกการส่งมอบคืน">
-      {item && <HandoverForm key={item.LD_ID} item={item} items={items} onClose={onClose} onSubmit={onSubmit} />}
+      {item && <HandoverForm key={item.LD_ID} item={item} items={items} onClose={onClose} onSubmit={onSubmit} isAdmin={isAdmin} />}
     </Modal>
   )
 }
@@ -41,11 +45,13 @@ function HandoverForm({
   items,
   onClose,
   onSubmit,
+  isAdmin,
 }: {
   item: TbLookDetail
   items: TbLookDetail[]
   onClose: () => void
   onSubmit: (id: number, handover: HandoverInput) => void
+  isAdmin: boolean
 }) {
   const group = groupItems(items, item)
   const owner = group.find((i) => i.LT_ID === 2)
@@ -63,6 +69,38 @@ function HandoverForm({
       LD_TakeType: takeType,
       LD_TakeDate: takeDate.length === 16 ? `${takeDate}:00` : takeDate,
     })
+  }
+
+  if (!isAdmin) {
+    return (
+      <div className="flex flex-col gap-4">
+        <ul className="flex flex-col gap-1 rounded-lg bg-muted/60 p-3">
+          {group.map((g) => (
+            <li key={g.LD_ID} className="text-sm">
+              <span className="font-mono text-xs font-semibold text-brand">#{formatRef(g.LD_ID)}</span> {g.LD_Name}
+            </li>
+          ))}
+        </ul>
+        <div className="rounded-xl border border-status-lost/30 bg-status-lost/5 p-4 text-center">
+          <AlertCircle className="size-10 mx-auto text-status-lost" aria-hidden="true" />
+          <h3 className="mt-3 font-semibold text-status-lost">ไม่มีสิทธิ์บันทึกการส่งมอบคืน</h3>
+          <p className="mt-2 text-sm text-foreground/80">เฉพาะผู้ดูแลระบบ (admin) เท่านั้นที่สามารถยืนยันการส่งมอบสิ่งของคืนเจ้าของได้</p>
+          <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+            <Info className="size-3.5 shrink-0" aria-hidden="true" />
+            กรุณาติดต่อเจ้าหน้าที่ประชาสัมพันธ์เพื่อดำเนินการต่อ
+          </p>
+          <div className="mt-4 flex justify-center">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors hover:bg-muted"
+            >
+              ปิด
+            </button>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   return (

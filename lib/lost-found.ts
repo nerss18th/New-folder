@@ -9,7 +9,10 @@ export type TbLookCategory = { LC_ID: CategoryId; LC_Name: string }
 export type TbUser = { ID: number; Code: string; FullName: string }
 
 /** บทบาทผู้ใช้ในระบบ (มาจากตาราง public.profiles) */
-export type UserRole = 'student' | 'staff'
+export type UserRole = 'student' | 'personnel' | 'admin'
+
+/** บทบาทสำหรับการแสดง UI — รวม 'public' สำหรับผู้ไม่ได้ล็อกอิน */
+export type ViewerRole = UserRole | 'public'
 
 /** โปรไฟล์ผู้ใช้ผูกกับ Supabase Auth (auth.users.id) — ตาราง public.profiles */
 export type Profile = {
@@ -41,6 +44,10 @@ export type TbLookDetail = {
   LD_GroupID: number | null
   /** หมวดหมู่สิ่งของ (คอลัมน์ใหม่) — รายการเก่าที่ไม่มีค่าจะถูกจับหมวดเบื้องต้นให้ หรือแสดงเป็น "อื่น ๆ" */
   LD_CatID: CategoryId | null
+  /** รหัสแอดมินที่ยืนยัน/ตรวจสอบ (เช่น student_code หรือ STAFF001) */
+  VerifiedBy: string | null
+  /** เวลาที่ยืนยัน/ตรวจสอบ (ISO timestamp) */
+  VerifiedAt: string | null
 }
 
 export type HandoverInput = {
@@ -122,12 +129,16 @@ export const CURRENT_STAFF: TbUser = USERS[6]
 
 /** ป้ายชื่อบทบาทผู้ใช้ (ไทย) */
 export function userRoleLabel(role: UserRole) {
-  return role === 'staff' ? 'เจ้าหน้าที่ประชาสัมพันธ์' : 'นักศึกษา'
+  return role === 'admin' || role === 'personnel'
+    ? 'เจ้าหน้าที่ประชาสัมพันธ์'
+    : role === 'student'
+    ? 'นักศึกษา'
+    : role
 }
 
 /** แปลงบทบาทผู้ใช้เป็นประเภทผู้สร้าง (LD_CreateType) */
 export function createTypeOf(role: UserRole): UserTypeId {
-  return role === 'staff' ? 2 : 1
+  return role === 'admin' || role === 'personnel' ? 2 : 1
 }
 
 export function getUser(id: number | null | undefined) {
@@ -184,6 +195,8 @@ const MOCK_ITEMS_RAW: Omit<TbLookDetail, 'user_id'>[] = [
     LD_Photo: '/items/wallet.png',
     LD_GroupID: null,
     LD_CatID: 4,
+    VerifiedBy: null,
+    VerifiedAt: null,
   },
   {
     LD_ID: 2,
@@ -202,6 +215,8 @@ const MOCK_ITEMS_RAW: Omit<TbLookDetail, 'user_id'>[] = [
     LD_Photo: '/items/airpods.png',
     LD_GroupID: null,
     LD_CatID: 1,
+    VerifiedBy: null,
+    VerifiedAt: null,
   },
   {
     LD_ID: 3,
@@ -220,6 +235,8 @@ const MOCK_ITEMS_RAW: Omit<TbLookDetail, 'user_id'>[] = [
     LD_Photo: '/items/car-key.png',
     LD_GroupID: 1,
     LD_CatID: 3,
+    VerifiedBy: null,
+    VerifiedAt: null,
   },
   {
     LD_ID: 4,
@@ -238,6 +255,8 @@ const MOCK_ITEMS_RAW: Omit<TbLookDetail, 'user_id'>[] = [
     LD_Photo: '/items/ipad.png',
     LD_GroupID: 2,
     LD_CatID: 1,
+    VerifiedBy: null,
+    VerifiedAt: null,
   },
   {
     LD_ID: 5,
@@ -256,6 +275,8 @@ const MOCK_ITEMS_RAW: Omit<TbLookDetail, 'user_id'>[] = [
     LD_Photo: '/items/glasses.png',
     LD_GroupID: null,
     LD_CatID: 5,
+    VerifiedBy: null,
+    VerifiedAt: null,
   },
   {
     LD_ID: 6,
@@ -274,6 +295,8 @@ const MOCK_ITEMS_RAW: Omit<TbLookDetail, 'user_id'>[] = [
     LD_Photo: '/items/bottle.png',
     LD_GroupID: null,
     LD_CatID: 7,
+    VerifiedBy: 'STAFF001',
+    VerifiedAt: '2026-12-07T11:10:00',
   },
   {
     LD_ID: 7,
@@ -292,6 +315,8 @@ const MOCK_ITEMS_RAW: Omit<TbLookDetail, 'user_id'>[] = [
     LD_Photo: null,
     LD_GroupID: 1,
     LD_CatID: 3,
+    VerifiedBy: null,
+    VerifiedAt: null,
   },
   {
     LD_ID: 8,
@@ -310,6 +335,8 @@ const MOCK_ITEMS_RAW: Omit<TbLookDetail, 'user_id'>[] = [
     LD_Photo: null,
     LD_GroupID: 2,
     LD_CatID: 1,
+    VerifiedBy: null,
+    VerifiedAt: null,
   },
   {
     LD_ID: 9,
@@ -328,6 +355,8 @@ const MOCK_ITEMS_RAW: Omit<TbLookDetail, 'user_id'>[] = [
     LD_Photo: '/items/airpods.png',
     LD_GroupID: null,
     LD_CatID: 1,
+    VerifiedBy: null,
+    VerifiedAt: null,
   },
   {
     LD_ID: 10,
@@ -346,6 +375,8 @@ const MOCK_ITEMS_RAW: Omit<TbLookDetail, 'user_id'>[] = [
     LD_Photo: '/items/car-key.png',
     LD_GroupID: null,
     LD_CatID: 3,
+    VerifiedBy: null,
+    VerifiedAt: null,
   },
   {
     LD_ID: 11,
@@ -364,6 +395,8 @@ const MOCK_ITEMS_RAW: Omit<TbLookDetail, 'user_id'>[] = [
     LD_Photo: null,
     LD_GroupID: null,
     LD_CatID: 3,
+    VerifiedBy: null,
+    VerifiedAt: null,
   },
 ]
 

@@ -130,6 +130,8 @@ export function useItemsStore(canAutoMatchWrite = false) {
         LD_Photo: input.LD_Photo ?? null,
         LD_GroupID: null,
         LD_CatID: input.LD_CatID,
+        VerifiedBy: null,
+        VerifiedAt: null,
       }
       const next = await apply((list) => [item, ...list])
       return next.find((i) => i.LD_ID === item.LD_ID) ?? item
@@ -225,21 +227,29 @@ export function useItemsStore(canAutoMatchWrite = false) {
   }, [updateGroup, canAutoMatchWrite])
 
   const recordHandover = useCallback(
-    (id: number, handover: HandoverInput) => {
-      const checkedAt = nowLocalIso()
+    (id: number, handover: HandoverInput, verifiedBy: string) => {
+      const verifiedAt = nowLocalIso()
       return updateGroup(id, () => ({
         ...handover,
         LS_ID: 5 as LookStepId,
         LD_CheckBy: CURRENT_STAFF.ID,
-        LD_CheckDate: checkedAt,
+        LD_CheckDate: verifiedAt,
+        VerifiedBy: verifiedBy,
+        VerifiedAt: verifiedAt,
       }))
     },
     [updateGroup],
   )
 
   const cancelItem = useCallback(
-    (id: number) =>
-      updateGroup(id, () => ({ LS_ID: 5 as LookStepId, LD_CheckBy: CURRENT_STAFF.ID, LD_CheckDate: nowLocalIso() })),
+    (id: number, verifiedBy?: string) =>
+      updateGroup(id, () => ({
+        LS_ID: 5 as LookStepId,
+        LD_CheckBy: CURRENT_STAFF.ID,
+        LD_CheckDate: nowLocalIso(),
+        VerifiedBy: verifiedBy ?? null,
+        VerifiedAt: nowLocalIso(),
+      })),
     [updateGroup],
   )
 

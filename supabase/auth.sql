@@ -11,7 +11,7 @@ create table if not exists public.profiles (
   id           uuid primary key references auth.users (id) on delete cascade,
   full_name    text not null default '',
   student_code text,
-  role         text not null default 'student' check (role in ('student', 'staff')),
+  role         text not null default 'student' check (role in ('student', 'personnel', 'admin')),
   created_at   timestamptz not null default now()
 );
 
@@ -34,7 +34,7 @@ $$;
 -- ------------------------------------------------------------
 -- 3) Trigger สร้างโปรไฟล์อัตโนมัติเมื่อสมัครสมาชิก
 --    อ่านค่า full_name / student_code จาก raw_user_meta_data ที่ส่งมาตอน signUp
---    และกำหนด role = 'student' ให้อัตโนมัติ (เจ้าหน้าที่ต้องให้แอดมินอัปเดต role = 'staff' ภายหลัง)
+--    และกำหนด role = 'student' ให้อัตโนมัติ (เจ้าหน้าที่ต้องให้แอดมินอัปเดต role = 'personnel' ภายหลัง)
 -- ------------------------------------------------------------
 create or replace function public.handle_new_user()
 returns trigger
