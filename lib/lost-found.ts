@@ -129,11 +129,14 @@ export const CURRENT_STAFF: TbUser = USERS[6]
 
 /** ป้ายชื่อบทบาทผู้ใช้ (ไทย) */
 export function userRoleLabel(role: UserRole) {
-  return role === 'admin' || role === 'personnel'
-    ? 'เจ้าหน้าที่ประชาสัมพันธ์'
-    : role === 'student'
-    ? 'นักศึกษา'
-    : role
+  switch (role) {
+    case 'student':
+      return 'นักศึกษา'
+    case 'personnel':
+      return 'บุคลากร'
+    case 'admin':
+      return 'เจ้าหน้าที่ประชาสัมพันธ์'
+  }
 }
 
 /** แปลงบทบาทผู้ใช้เป็นประเภทผู้สร้าง (LD_CreateType) */
